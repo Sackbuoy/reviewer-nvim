@@ -1,0 +1,17 @@
+[package]
+name = "reviewer-nvim"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+# The lib name drives the .so filename (libreviewer_native.so) and the
+# luaopen_reviewer_native symbol. Keep the package name "reviewer" so
+# cargo workspace / directory naming stays intuitive.
+name = "reviewer_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+# luajit  — matches Neovim's embedded runtime (LuaJIT 2.1)
+# module  — build as a loadable .so; Lua symbols come from the host process
+mlua = { version = "0.12", features = ["luajit", "module"] }
+
