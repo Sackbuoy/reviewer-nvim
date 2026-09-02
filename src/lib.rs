@@ -1,6 +1,6 @@
 mod platform;
 
-use platform::{ReviewerKind, Reviewer};
+use platform::ReviewerKind;
 
 use mlua::prelude::*;
 use mlua::Error::RuntimeError;
@@ -8,19 +8,20 @@ use mlua::Error::RuntimeError;
 #[mlua::lua_module]
 fn libreviewer_native(lua: &Lua) -> LuaResult<LuaTable> {
     let exports = lua.create_table()?;
-    exports.set("list_reviews", lua.create_function(list_reviews)?)?;
+    exports.set("new_reviewer", lua.create_function(new_reviewer)?)?;
     Ok(exports)
 }
 
-fn list_reviews(_: &Lua, origin: String) -> LuaResult<()> {
+fn new_reviewer(_: &Lua, origin: String) -> LuaResult<ReviewerKind> {
     let reviewer_result = platform::new_reviewer(origin);
     let r: ReviewerKind;
     match reviewer_result {
         Ok(val) => r = val,
-        Err(err) => return Err(RuntimeError(err)),
+        Err(err) => {
+            println!("error: {}", err);
+            return Err(RuntimeError(err));
+        }
     }
 
-    println!("{}", r.get_origin());
-    Ok(())
+    Ok(r)
 }
-

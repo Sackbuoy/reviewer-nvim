@@ -51,6 +51,15 @@
         inherit reviewer-native;
       };
 
+      apps.default = {
+        type = "app";
+        program = "${pkgs.runCommand "testrun" {} ''
+          mkdir -p $out/bin
+          cp ${./test.sh} $out/bin/testrun
+          chmod +x $out/bin/testrun
+        ''}/bin/testrun";
+      };
+
       devShells.default = pkgs.mkShell {
         nativeBuildInputs = [pkgs.pkg-config];
 

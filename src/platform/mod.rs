@@ -1,7 +1,10 @@
-use std::{env, path::{Path, PathBuf}};
+use crate::platform::review::Review;
+use mlua::prelude::*;
 
 pub mod github;
 pub mod gitlab;
+pub mod review;
+mod util;
 
 pub enum ReviewerKind {
     Github(github::GithubReviewer),
@@ -25,10 +28,10 @@ pub fn new_reviewer(origin: String) -> Result<ReviewerKind, String> {
 }
 
 impl Reviewer for ReviewerKind {
-    fn list_reviews(&self) -> Vec<String> {
+    fn set_reviews(&mut self) -> Result<(), String> {
        match self {
-           ReviewerKind::Github(r) => r.list_reviews(),
-           ReviewerKind::Gitlab(r) => r.list_reviews(),
+           ReviewerKind::Github(r) => r.set_reviews(),
+           ReviewerKind::Gitlab(r) => r.set_reviews(),
        }
     }
     fn get_origin(&self) -> &str {
@@ -37,20 +40,36 @@ impl Reviewer for ReviewerKind {
            ReviewerKind::Gitlab(r) => r.get_origin(),
        }
     }
+    fn get_reviews(&self) -> &Vec<Review> {
+       match self {
+           ReviewerKind::Github(r) => r.get_reviews(),
+           ReviewerKind::Gitlab(r) => r.get_reviews(),
+       }
+    }
+}
+
+impl LuaUserData for ReviewerKind {
+    fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method_mut("set_reviews", |_, this, ()| {
+            this.set_reviews().map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("get_origin", |_, this, ()| {
+            Ok(this.get_origin().to_string())
+        });
+        methods.add_method("get_reviews", |lua, this, ()| {
+            let tbl = lua.create_table()?;
+            for (i, review) in this.get_reviews().iter().enumerate() {
+                let entry = lua.create_table()?;
+                entry.set("title", review.title.clone())?;
+                tbl.set(i + 1, entry)?;
+            }
+            Ok(tbl)
+        });
+    }
 }
 
 pub trait Reviewer {
-    fn list_reviews(&self) -> Vec<String>;
+    fn set_reviews(&mut self) -> Result<(), String>;
     fn get_origin(&self) -> &str;
-}
-
-pub fn find_executable<P: AsRef<Path>>(exe_name: P) -> Option<PathBuf> {
-    env::var_os("PATH").and_then(|paths| {
-        env::split_paths(&paths)
-            .filter_map(|dir| {
-                let full_path = dir.join(&exe_name);
-                if full_path.is_file() { Some(full_path) } else { None }
-            })
-            .next()
-    })
+    fn get_reviews(&self) -> &Vec<Review>;
 }
