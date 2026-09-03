@@ -39,6 +39,16 @@
         nativeBuildInputs = [pkgs.pkg-config];
         buildInputs = [pkgs.luajit];
 
+        installPhase = let
+          target = pkgs.stdenv.hostPlatform.rust.rustcTarget;
+          ext = pkgs.stdenv.hostPlatform.extensions.sharedLibrary;
+        in ''
+          runHook preInstall
+          mkdir -p $out/lib
+          cp target/${target}/release/libreviewer_native${ext} $out/lib/
+          runHook postInstall
+        '';
+
         meta = {
           description = "Native Rust backend for reviewer.nvim";
           license = pkgs.lib.licenses.mit;
@@ -53,11 +63,15 @@
 
       apps.default = {
         type = "app";
-        program = "${pkgs.runCommand "testrun" {} ''
-          mkdir -p $out/bin
-          cp ${./test.sh} $out/bin/testrun
-          chmod +x $out/bin/testrun
-        ''}/bin/testrun";
+        program = "${
+          pkgs.writeShellScript "reviewer-test" ''
+            nvim --headless \
+              --cmd "lua vim.opt.runtimepath:prepend('${self}')" \
+              --cmd "lua package.cpath = '${reviewer-native}/lib/?.so;'..package.cpath" \
+              -c "lua for _, review in ipairs(require('reviewer-nvim').list_reviews()) do print (review.title) end" \
+              -c "q"
+          ''
+        }";
       };
 
       devShells.default = pkgs.mkShell {

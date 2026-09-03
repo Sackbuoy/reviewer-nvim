@@ -19,11 +19,14 @@ directory
 cd lua && ln -sf ../target/debug/libreviewer_native.so libreviewer_native.so
 ```
 
-To simply run the code from the CLI, use `nix run` and it will execute lua code 
-exactly as-is(meaning it will have no output since since your running it from the
+then you can use `test.sh` to run some custom lua that calls the plugin functions
+
+Alternatively, to run the code from the CLI, use `nix run` and it will recompile
+the rust code and execute the plugin exactly as-is(meaning it will have no output since since your running it from the
 CLI, not within neovim)
 
-To test it as a plugin, add this line to your Neovim Config:
+To test it as a plugin, make sure to have run `cargo build` and placed the symlink
+appropriately, then add this line to your Neovim Config:
 ```lua
 vim.opt.runtimepath:prepend("/path/to/reviewer-nvim")
 ```
