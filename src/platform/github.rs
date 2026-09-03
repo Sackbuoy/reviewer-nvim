@@ -22,19 +22,11 @@ impl GithubReviewer {
             None => return Err("gh executable not found".to_string())
         }
 
-        let mut r = GithubReviewer{
+        Ok(GithubReviewer{
             origin: origin,
             bin: bin,
             reviews: Vec::new(),
-        };
-
-        // todo: async?
-        match r.set_reviews() {
-            Ok(_) => {},
-            Err(err) => return Err(format!("error setting reviews: {}", err.to_string())),
-        }
-        
-        Ok(r)
+        })
     }
 }
 

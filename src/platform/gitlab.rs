@@ -6,9 +6,9 @@ use crate::platform::review::Review;
 use crate::platform::util::find_executable;
 
 pub struct GitlabReviewer {
-    pub origin: String,
-    pub bin: String,
-    pub reviews: Vec<Review>,
+    origin: String,
+    bin: String,
+    reviews: Vec<Review>,
 }
 
 impl GitlabReviewer {
@@ -23,19 +23,11 @@ impl GitlabReviewer {
             None => return Err(format!("{} executable not found", executable))
         }
 
-        let mut r = GitlabReviewer{
+        Ok(GitlabReviewer{
             origin: origin,
             bin: bin,
             reviews: Vec::new(),
-        };
-
-        // todo: async?
-        match r.set_reviews() {
-            Ok(_) => {},
-            Err(err) => return Err(err.to_string()),
-        }
-        
-        Ok(r)
+        })
     }
 }
 

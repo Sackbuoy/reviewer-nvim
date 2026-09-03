@@ -1,0 +1,46 @@
+local M = {}
+
+local reviewer_map = { }
+local reviewer_native = require('libreviewer_native')
+
+-- Returns the upstream (origin) URL of the git repo in the current
+-- working directory, or nil + error message on failure.
+function M.get_git_upstream_url()
+  local handle = io.popen("git config --get remote.origin.url 2>&1")
+  if not handle then
+    return nil, "failed to invoke git"
+  end
+
+  local result = handle:read("*a")
+  local ok, _, _ = handle:close()
+
+  result = result:gsub("%s+$", "") -- trim trailing whitespace/newline
+
+  if not ok or result == "" then
+    return nil, "no upstream URL found (not a git repo, or no origin set): " .. result
+  end
+
+  return result
+end
+
+-- create reviewer or use cache if it already exists for the current upstream_url
+function M.reviewer()
+  local upstream_url, err = M.get_git_upstream_url()
+  if not upstream_url then
+     error("could not get upstream URL: " .. err)
+   end
+
+  local r
+  if reviewer_map[upstream_url] then
+    r = reviewer_map[upstream_url]
+  else
+    r = reviewer_native.new_reviewer(upstream_url)
+    r:set_reviews()                        -- fetch from API on first use
+    reviewer_map[upstream_url] = r
+  end
+
+  return r
+end
+
+
+return M
