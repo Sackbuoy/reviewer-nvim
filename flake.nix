@@ -39,13 +39,17 @@
         nativeBuildInputs = [pkgs.pkg-config];
         buildInputs = [pkgs.luajit];
 
+        env.RUSTFLAGS =
+          pkgs.lib.optionalString pkgs.stdenv.isDarwin
+          "-C link-arg=-undefined -C link-arg=dynamic_lookup";
+
         installPhase = let
           target = pkgs.stdenv.hostPlatform.rust.rustcTarget;
           ext = pkgs.stdenv.hostPlatform.extensions.sharedLibrary;
         in ''
           runHook preInstall
           mkdir -p $out/lib
-          cp target/${target}/release/libreviewer_native${ext} $out/lib/
+          cp target/${target}/release/libreviewer_native${ext} $out/lib/libreviewer_native.so
           runHook postInstall
         '';
 
