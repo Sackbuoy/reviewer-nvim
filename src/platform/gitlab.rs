@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::process::{Command, Output};
 
 use super::Reviewer;
-use crate::platform::review::Review;
+use crate::platform::review::{Comment, File, Review, Discussion};
 use crate::platform::util::find_executable;
 
 pub struct GitlabReviewer {
@@ -83,10 +83,32 @@ impl Reviewer for GitlabReviewer {
 
         Ok(())
     }
+
     fn get_origin(&self) -> &str {
         self.origin.as_str()
     }
+
     fn get_reviews(&self) -> &Vec<Review> {
         &self.reviews
+    }
+
+    fn get_review_by_id(&self, id: i32) -> Option<&Review> {
+        todo!()
+    }
+
+    fn execute_bin(&self, args: &[&str]) -> Result<String, String> {
+        todo!()
+    }
+
+    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
+        todo!()
+    }
+
+    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String> {
+        todo!()
+    }
+
+    fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String> {
+        todo!()
     }
 }

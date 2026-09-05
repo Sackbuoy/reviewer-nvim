@@ -1,5 +1,7 @@
 local M = {}
 
+local reviewer_native = require('libreviewer_native')
+
 function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
 end
@@ -20,6 +22,18 @@ function M.select_review()
      vim.notify("selected: " .. selected.title)
      -- TODO: add reviewer:start_review(selected) call
    end)
+end
+
+function M.cli_test_func()
+  for name, value in pairs(reviewer_native) do
+      print("plugin funcs")
+      print(name, type(value))
+  end
+  local reviewer = require('reviewer-nvim.helpers').reviewer()
+  local selected_review = reviewer:get_reviews()[1]
+  print("comments")
+  local comments = reviewer:get_comments_for_review(selected_review.review_id)
+  print(comments)
 end
 
 return M

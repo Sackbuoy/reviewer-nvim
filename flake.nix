@@ -72,7 +72,7 @@
             nvim --headless \
               --cmd "lua vim.opt.runtimepath:prepend('${self}')" \
               --cmd "lua package.cpath = '${reviewer-native}/lib/?.so;'..package.cpath" \
-              -c "lua for _, review in ipairs(require('reviewer-nvim').list_reviews()) do print (review.title) end" \
+              -c "lua require('reviewer-nvim').cli_test_func()" \
               -c "q"
           ''
         }";
