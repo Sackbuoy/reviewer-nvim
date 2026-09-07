@@ -33,7 +33,9 @@ function M.cli_test_func()
   local selected_review = reviewer:get_reviews()[1]
   print("comments")
   local comments = reviewer:get_comments_for_review(selected_review.review_id)
-  print(comments)
+  for _, comment in ipairs(comments) do
+    print(comment.body)
+  end
 end
 
 return M

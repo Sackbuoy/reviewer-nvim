@@ -10,7 +10,6 @@ use mlua::Error::RuntimeError;
 fn libreviewer_native(lua: &Lua) -> LuaResult<LuaTable> {
     let exports = lua.create_table()?;
     exports.set("new_reviewer", lua.create_function(new_reviewer)?)?;
-    // exports.set("get_review_comments", lua.create_function(get_review_comments)?)?;
     Ok(exports)
 }
 

@@ -79,7 +79,7 @@ impl Reviewer for GitlabReviewer {
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,
-            Err(err) => return Err(format!("failed to unpack json data: {}", err.to_string())),
+            Err(err) => return Err(format!("failed to unpack json reviews list: {}", err.to_string())),
         };
 
         Ok(())

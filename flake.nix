@@ -40,7 +40,7 @@
         buildInputs = [pkgs.luajit];
 
         env.RUSTFLAGS =
-          pkgs.lib.optionalString pkgs.stdenv.isDarwin
+          pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin
           "-C link-arg=-undefined -C link-arg=dynamic_lookup";
 
         installPhase = let

@@ -76,7 +76,7 @@ impl Reviewer for GithubReviewer {
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,
-            Err(err) => return Err(format!("failed to unpack review list json: {}", err.to_string())),
+            Err(err) => return Err(format!("failed to unpack review list json: {}\ndata: {}", err.to_string(), stdout)),
         };
 
         Ok(())
@@ -152,7 +152,13 @@ impl Reviewer for GithubReviewer {
         let resp: CommentsResponse;
         match serde_json::from_str(&stdout) {
             Ok(val) => resp = val,
-            Err(err) => return Err(format!("failed to unpack json data: {}", err.to_string())),
+            Err(err) => return Err(
+                format!(
+                    "failed to unpack json comments data: {}\ndata: {}",
+                    err.to_string(),
+                    stdout
+                )
+            ),
         };
 
         Ok(resp.comments)

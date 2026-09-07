@@ -1,9 +1,18 @@
 use mlua::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
-#[derive(Debug, Deserialize)]
-#[derive(Clone)]
+#[derive(Deserialize)]
+struct AuthorField {
+    login: String,
+}
+
+fn deserialize_author<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    AuthorField::deserialize(d).map(|a| a.login)
+}
+
+#[derive(Debug, Deserialize, Clone)]
 pub struct Comment {
+    #[serde(deserialize_with = "deserialize_author")]
     author: String,
     body: String,
 }
