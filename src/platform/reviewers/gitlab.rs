@@ -1,9 +1,10 @@
 use std::ffi::OsStr;
 use std::process::{Command, Output};
 
-use super::Reviewer;
-use crate::platform::review::{Comment, File, Review, Discussion};
-use crate::platform::util::find_executable;
+use super::reviewer::Reviewer;
+
+use crate::platform::{Comment, File, Review, Discussion};
+use crate::platform::util::*;
 
 pub struct GitlabReviewer {
     origin: String,

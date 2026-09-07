@@ -3,9 +3,9 @@ use std::{ffi::OsStr, process::Command};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::Reviewer;
+use super::reviewer::Reviewer;
 
-use crate::platform::review::{Comment, Discussion, File, Review};
+use crate::platform::{Comment, Discussion, File, Review};
 use crate::platform::util;
 
 pub struct GithubReviewer {

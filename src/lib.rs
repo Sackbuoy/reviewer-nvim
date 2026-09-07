@@ -1,12 +1,10 @@
 mod platform;
 
-use platform::ReviewerKind;
-use platform::review::{File, Discussion, Comment};
+use crate::platform::reviewers;
+use crate::platform::reviewers::ReviewerKind;
 
 use mlua::prelude::*;
 use mlua::Error::RuntimeError;
-
-use crate::platform::Reviewer;
 
 #[mlua::lua_module]
 fn libreviewer_native(lua: &Lua) -> LuaResult<LuaTable> {
@@ -17,7 +15,7 @@ fn libreviewer_native(lua: &Lua) -> LuaResult<LuaTable> {
 }
 
 fn new_reviewer(_: &Lua, origin: String) -> LuaResult<ReviewerKind> {
-    let reviewer_result = platform::new_reviewer(origin);
+    let reviewer_result = reviewers::new_reviewer(origin);
     let r: ReviewerKind;
     match reviewer_result {
         Ok(val) => r = val,
@@ -29,14 +27,3 @@ fn new_reviewer(_: &Lua, origin: String) -> LuaResult<ReviewerKind> {
 
     Ok(r)
 }
-
-// fn get_review_comments(_: &Lua, (review_id, reviewer): (i32, LuaAnyUserData)) -> LuaResult<Vec<Comment>> {
-//     let reviewer = reviewer.borrow::<ReviewerKind>()?;
-//     match reviewer.get_review_by_id(review_id) {
-//         Some(val) => return Ok(val.comments.clone()),
-//         None => {
-//             println!("no reviews found");
-//             Ok(Vec::new())
-//         },
-//     }
-// }

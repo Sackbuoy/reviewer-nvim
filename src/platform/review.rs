@@ -1,5 +1,6 @@
 use serde::Deserialize;
-use mlua::prelude::*;
+
+use crate::platform::{Comment, Discussion, File};
 
 #[derive(Debug, Deserialize)]
 pub struct Review {
@@ -34,41 +35,5 @@ impl Review {
     fn set_files(&self) -> &Vec<File> {
         todo!()
     }
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Discussion {
-    path: String,
-    line: i32,
-    startline: i32,
-    originalLine: i32,
-    originalStartLine: i32,
-    comments: Vec<Comment>,
-}
-
-#[derive(Debug, Deserialize)]
-#[derive(Clone)]
-pub struct Comment {
-    author: String,
-    body: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct File {
-    path: String,
-    additions: i32,
-    deletions: i32,
-    #[serde(alias = "changeType")]
-    change_type: String, 
-}
-
-
-impl IntoLua for Comment {
-   fn into_lua(self, lua: &Lua) -> LuaResult<LuaValue> {
-       let table = lua.create_table()?;
-       table.set("author", self.author)?;
-       table.set("body", self.body)?;
-       Ok(LuaValue::Table(table))
-   }
 }
 
