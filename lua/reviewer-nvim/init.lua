@@ -31,10 +31,12 @@ function M.cli_test_func()
   end
   local reviewer = require('reviewer-nvim.helpers').reviewer()
   local selected_review = reviewer:get_reviews()[1]
-  print("comments")
-  local comments = reviewer:get_comments_for_review(selected_review.review_id)
-  for _, comment in ipairs(comments) do
-    print(comment.body)
+  print("discussions")
+  local discussions = reviewer:get_discussions_for_review(selected_review.review_id)
+  for _, d in ipairs(discussions) do
+    for _, c in ipairs(d.comments) do
+      print(c.body)
+    end
   end
 end
 
