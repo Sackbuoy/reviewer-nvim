@@ -104,12 +104,12 @@ impl LuaUserData for ReviewerKind {
                None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
            }
        });
-       // methods.add_method("get_files_for_review", |_, this, review_id: i32| {
-       //     match this.get_review_by_id(review_id) {
-       //         Some(review) => this.get_files_for_review(review).map_err(LuaError::RuntimeError),
-       //         None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
-       //     }
-       // });
+       methods.add_method("get_files_for_review", |_, this, review_id: i32| {
+           match this.get_review_by_id(review_id) {
+               Some(review) => this.get_files_for_review(review).map_err(LuaError::RuntimeError),
+               None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
+           }
+       });
    }
 }
 
