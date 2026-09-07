@@ -1,13 +1,17 @@
 use mlua::prelude::*;
-use serde::Deserialize;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct File {
-    path: String,
-    additions: i32,
-    deletions: i32,
-    #[serde(alias = "changeType")]
-    change_type: String,
+    pub path: String,
+    pub additions: i32,
+    pub deletions: i32,
+    pub change_type: String,
+}
+
+impl File {
+    pub fn new(path: String, additions: i32, deletions: i32, change_type: String) -> Self {
+        File { path, additions, deletions, change_type }
+    }
 }
 
 impl IntoLua for File {
