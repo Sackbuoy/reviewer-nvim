@@ -6,6 +6,24 @@ function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
 end
 
+
+function mytestfunc()
+  -- option 1: this call populates all of the member data
+  local reviewer = reviewer_native.new_reviewer()
+
+  -- option 2: this initializes a mostly empty object
+  local reviewer = reviewer_native.new_reviewer()
+  local review = reviewer:get_reviews()[1]
+  local comments = reviewer:fetch_comments(review)
+  reviewer:set_comments(comments)
+
+  reviewer:set_reviews()
+  reviewer:set_comments()
+
+  -- ...
+  reviewer:get_reviews()
+end
+
 -- return a list of reviews for the current repo
 function M.list_reviews()
   local reviewer = require('reviewer-nvim.helpers').reviewer()

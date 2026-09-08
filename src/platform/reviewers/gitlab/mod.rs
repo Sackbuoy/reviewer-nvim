@@ -42,51 +42,14 @@ impl GitlabReviewer {
 
 impl Reviewer for GitlabReviewer {
     fn set_reviews(&mut self) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
         let args = [
             "mr", "list",
             "-F", "json",
             "--jq", ".[] | [{title, iid, web_url, state}]",
         ];
-        for arg in &args {
-            cmd.arg(arg);
-        }
 
-        let command_string = format!(
-            "{} {}",
-            cmd.get_program().to_string_lossy(),
-            cmd.get_args()
-                .map(OsStr::to_string_lossy)
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
-
-        let output: Output;
-        match cmd.output() {
-            Ok(val) => output = val,
-            Err(err) => return Err(format!(
-                "Failed to execute command: {}\nerror: {}",
-                command_string, err
-            )),
-        }
-
-        let stdout: String;
-        match String::from_utf8(output.stdout) {
-            Ok(val) => stdout = val,
-            Err(err) => return Err(format!("failed to read stdout from command: {}", err)),
-        };
-
-        if !output.status.success() {
-            let stderr: String;
-            match String::from_utf8(output.stderr) {
-                Ok(val) => stderr = val,
-                Err(err) => return Err(format!("failed to read stderr from command: {}", err)),
-            };
-            return Err(format!(
-                "Failed to execute command: {}\nstdout: {}\nstderr: {}",
-                command_string, stdout, stderr
-            ));
-        }
+        let stdout = util::execute_bin(&self.bin, &args)
+            .map_err(|e| format!("failed to execute comments command: {}", e))?;
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,
