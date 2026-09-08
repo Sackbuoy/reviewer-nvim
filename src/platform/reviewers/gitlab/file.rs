@@ -13,19 +13,23 @@ pub(super) struct GitlabFile {
     pub deleted_file: bool,
 }
 
-impl From<GitlabFile> for File {
-    fn from(f: GitlabFile) -> File {
-        let change_type = if f.new_file {
+impl GitlabFile {
+    pub(super) fn change_type(&self) -> &'static str {
+        if self.new_file {
             "ADDED"
-        } else if f.deleted_file {
+        } else if self.deleted_file {
             "DELETED"
-        } else if f.renamed_file {
+        } else if self.renamed_file {
             "RENAMED"
         } else {
             "MODIFIED"
         }
-        .to_string();
+    }
+}
 
+impl From<GitlabFile> for File {
+    fn from(f: GitlabFile) -> File {
+        let change_type = f.change_type().to_string();
         File::new(f.new_path, 0, 0, change_type)
     }
 }

@@ -32,11 +32,12 @@ function M.cli_test_func()
   local reviewer = require('reviewer-nvim.helpers').reviewer()
   local selected_review = reviewer:get_reviews()[1]
   print("files")
-  local files = reviewer:get_discussions_for_review(selected_review.review_id)
+  local files = reviewer:get_files_for_review(selected_review.review_id)
   for _, f in ipairs(files) do
-    for _, c in ipairs(f.comments) do
-      print(c.body)
-    end
+    print(f.path)
+    print(f.additions)
+    print(f.deletions)
+    print(f.change_type)
   end
 end
 

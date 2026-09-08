@@ -2,8 +2,6 @@ mod comment;
 mod discussion;
 mod file;
 
-use std::{ffi::OsStr, process::Command};
-
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -38,7 +36,6 @@ impl GithubReviewer {
 
 impl Reviewer for GithubReviewer {
     fn set_reviews(&mut self) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
         let args = [
             "pr", "list",
             "--json", "url",
@@ -46,32 +43,12 @@ impl Reviewer for GithubReviewer {
             "--json", "state",
             "--json", "title",
         ];
-        for arg in &args {
-            cmd.arg(arg);
-        }
-
-        let command_string = format!(
-            "{} {}",
-            cmd.get_program().to_string_lossy(),
-            cmd.get_args()
-                .map(OsStr::to_string_lossy)
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
-
-        let output = cmd
-            .output()
-            .expect(format!("Failed to execute command: {}", command_string).as_str());
-
-        if !output.status.success() {
-            return Err(format!("Failed to execute command: {}", command_string));
-        }
 
         let stdout: String;
-        match String::from_utf8(output.stdout) {
+        match util::execute_bin(&self.bin, &args) {
             Ok(val) => stdout = val,
-            Err(err) => return Err(format!("failed to read review list utf8: {}", err)),
-        };
+            Err(err) => return Err(err),
+        }
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,

@@ -34,12 +34,23 @@ pub fn execute_bin(bin: &String, args: &[&str]) -> Result<String, String> {
         .expect(format!("Failed to execute command: {}", command_string).as_str());
 
     if !output.status.success() {
-        return Err(format!("Failed to execute command: {}", command_string));
+        let stderr: String;
+        match String::from_utf8(output.stderr) {
+            Ok(val) => stderr = val,
+            Err(err) => return Err(format!("failed to read stderr from command: {}", err)),
+        };
+        return Err(format!(
+            "Failed to execute command: {}\nstderr: {}",
+            command_string, stderr
+        ));
     }
 
+    let stdout: String;
     match String::from_utf8(output.stdout) {
-        Ok(val) => Ok(val),
-        Err(err) => Err(format!("failed to read utf8: {}", err)),
+        Ok(val) => stdout = val,
+        Err(err) => return Err(format!("failed to read stdout as utf8: {}", err)),
     }
+
+    Ok(stdout)
 }
 

@@ -4,9 +4,6 @@ use crate::platform::{Comment, Discussion};
 
 // GitLab shape:
 // { notes: [{ body, author: { username }, position: { new_path, new_line }, system }] }
-// system: true entries are GitLab activity events, filter them out.
-// path and line live on each note's position rather than the thread itself,
-// so we pull them off the first non-system note.
 
 #[derive(Deserialize)]
 struct NoteAuthor {
