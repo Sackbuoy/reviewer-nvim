@@ -93,35 +93,6 @@ impl Reviewer for GithubReviewer {
         self.reviews.iter().find(|r| r.review_id == id)
     }
 
-    fn execute_bin(&self, args: &[&str]) -> Result<String, String> {
-        let mut cmd = Command::new(&self.bin);
-        for arg in args {
-            cmd.arg(arg);
-        }
-
-        let command_string = format!(
-            "{} {}",
-            cmd.get_program().to_string_lossy(),
-            cmd.get_args()
-                .map(OsStr::to_string_lossy)
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
-
-        let output = cmd
-            .output()
-            .expect(format!("Failed to execute command: {}", command_string).as_str());
-
-        if !output.status.success() {
-            return Err(format!("Failed to execute command: {}", command_string));
-        }
-
-        match String::from_utf8(output.stdout) {
-            Ok(val) => Ok(val),
-            Err(err) => Err(format!("failed to read utf8: {}", err)),
-        }
-    }
-
     fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
         let id = review.review_id.to_string();
         let args = ["pr", "view", &id, "--json", "comments"];
@@ -131,7 +102,7 @@ impl Reviewer for GithubReviewer {
             comments: Vec<comment::GithubComment>,
         }
 
-        let stdout = self.execute_bin(&args)
+        let stdout = util::execute_bin(&self.bin, &args)
             .map_err(|e| format!("failed to execute command: {}", e))?;
 
         let resp: CommentsResponse = serde_json::from_str(&stdout)
@@ -166,7 +137,7 @@ impl Reviewer for GithubReviewer {
             "-f", &query_field,
         ];
 
-        let stdout = self.execute_bin(&args)
+        let stdout = util::execute_bin(&self.bin, &args)
             .map_err(|e| format!("failed to execute command: {}", e))?;
 
         let v: Value = serde_json::from_str(&stdout)
@@ -192,7 +163,7 @@ impl Reviewer for GithubReviewer {
             files: Vec<file::GithubFile>,
         }
 
-        let stdout = self.execute_bin(&args)
+        let stdout = util::execute_bin(&self.bin, &args)
             .map_err(|e| format!("failed to execute command: {}", e))?;
 
         let resp: FilesResponse = serde_json::from_str(&stdout)

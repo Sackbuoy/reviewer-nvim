@@ -42,12 +42,6 @@ impl Reviewer for ReviewerKind {
            ReviewerKind::Gitlab(r) => r.get_reviews(),
        }
     }
-    fn execute_bin(&self, args: &[&str]) -> Result<String, String> {
-       match self {
-           ReviewerKind::Github(r) => r.execute_bin(args),
-           ReviewerKind::Gitlab(r) => r.execute_bin(args),
-       }
-    }
     fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
        match self {
            ReviewerKind::Github(r) => r.get_comments_for_review(review),
@@ -118,7 +112,6 @@ pub trait Reviewer {
     fn get_origin(&self) -> &str;
     fn get_reviews(&self) -> &Vec<Review>;
     fn get_review_by_id(&self, id: i32) -> Option<&Review>;
-    fn execute_bin(&self, args: &[&str]) -> Result<String, String>;
     fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String>;
     fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String>;
     fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String>;

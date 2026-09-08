@@ -103,10 +103,6 @@ impl Reviewer for GitlabReviewer {
         self.reviews.iter().find(|r| r.review_id == id)
     }
 
-    fn execute_bin(&self, args: &[&str]) -> Result<String, String> {
-        todo!()
-    }
-
     fn get_comments_for_review(&self, _review: &Review) -> Result<Vec<Comment>, String> {
         todo!()
     }
