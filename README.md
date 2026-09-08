@@ -95,3 +95,8 @@ then start neovim and you will be able to run the plugin functions e.g.
 ```
 this will pull up the configured picker
 
+## Next up
+File/Comment/Discussion setters and getters for reviewers
+get* methods making API calls should be renamed to fetch*
+on_select_review handler -> calls review setters
+lua commands for start_review, select_comment, select_discussion, select_file
