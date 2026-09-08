@@ -11,6 +11,9 @@ within neovim
 The backend logic is all in Rust, being called directly from lua bindings using
 [Mlua](https://github.com/mlua-rs/mlua). The Rust code is compiled into a `.so`
 object that can be imported into the lua code
+The Rust code is responsible for fetching and storing review content and exposing
+various getters via the lua FFI
+The Lua handles and stores the state of the review - displaying content to user
 
 ## Views
 - Review Description:

@@ -2,6 +2,7 @@ use serde::Deserialize;
 
 use crate::platform::{Comment, Discussion};
 
+
 // GitLab shape:
 // { notes: [{ body, author: { username }, position: { new_path, new_line }, system }] }
 
@@ -26,7 +27,22 @@ struct GitlabNote {
 
 #[derive(Deserialize)]
 pub(super) struct GitlabDiscussion {
+    pub(super) individual_note: bool,
     notes: Vec<GitlabNote>,
+}
+
+// For individual_note discussions, extract the single non-system note as a Comment.
+// Returns None if the note is a system note, so flat_map skips it cleanly.
+impl TryFrom<GitlabDiscussion> for Comment {
+    type Error = ();
+
+    fn try_from(g: GitlabDiscussion) -> Result<Comment, ()> {
+        g.notes
+            .into_iter()
+            .find(|n| !n.system)
+            .map(|n| Comment::new(n.author.username, n.body))
+            .ok_or(())
+    }
 }
 
 impl From<GitlabDiscussion> for Discussion {

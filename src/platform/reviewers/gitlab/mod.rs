@@ -108,12 +108,44 @@ impl Reviewer for GitlabReviewer {
         self.reviews.iter().find(|r| r.review_id == id)
     }
 
-    fn get_comments_for_review(&self, _review: &Review) -> Result<Vec<Comment>, String> {
-        todo!()
+    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
+        let endpoint = format!(
+            "projects/:fullpath/merge_requests/{}/discussions",
+            review.review_id
+        );
+        let args = ["api", &endpoint, "--paginate"];
+
+        let stdout = util::execute_bin(&self.bin, &args)
+            .map_err(|e| format!("failed to execute comments command: {}", e))?;
+
+        let discussions: Vec<discussion::GitlabDiscussion> = serde_json::from_str(&stdout)
+            .map_err(|e| format!("failed to unpack json comments data: {}", e))?;
+
+        Ok(discussions
+            .into_iter()
+            .filter(|d| d.individual_note)
+            .flat_map(Comment::try_from)
+            .collect())
     }
 
-    fn get_discussions_for_review(&self, _review: &Review) -> Result<Vec<Discussion>, String> {
-        todo!()
+    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String> {
+        let endpoint = format!(
+            "projects/:fullpath/merge_requests/{}/discussions",
+            review.review_id
+        );
+        let args = ["api", &endpoint, "--paginate"];
+
+        let stdout = util::execute_bin(&self.bin, &args)
+            .map_err(|e| format!("failed to execute discussions command: {}", e))?;
+
+        let raw: Vec<discussion::GitlabDiscussion> = serde_json::from_str(&stdout)
+            .map_err(|e| format!("failed to unpack json discussions data: {}", e))?;
+
+        Ok(raw
+            .into_iter()
+            .filter(|d| !d.individual_note)
+            .map(Discussion::from)
+            .collect())
     }
 
     fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String> {
