@@ -1,5 +1,5 @@
 use super::{github, gitlab};
-use crate::platform::{Comment, Discussion, File, Review};
+use crate::platform::Review;
 use mlua::prelude::*;
 
 pub enum ReviewerKind {
@@ -42,24 +42,6 @@ impl Reviewer for ReviewerKind {
            ReviewerKind::Gitlab(r) => r.get_reviews(),
        }
     }
-    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
-       match self {
-           ReviewerKind::Github(r) => r.get_comments_for_review(review),
-           ReviewerKind::Gitlab(r) => r.get_comments_for_review(review),
-       }
-    }
-    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String> {
-       match self {
-           ReviewerKind::Github(r) => r.get_discussions_for_review(review),
-           ReviewerKind::Gitlab(r) => r.get_discussions_for_review(review),
-       }
-    }
-    fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String> {
-       match self {
-           ReviewerKind::Github(r) => r.get_files_for_review(review),
-           ReviewerKind::Gitlab(r) => r.get_files_for_review(review),
-       }
-    }
     fn get_review_by_id(&self, id: i32) -> Option<&Review> {
        match self {
            ReviewerKind::Github(r) => r.get_review_by_id(id),
@@ -79,28 +61,25 @@ impl LuaUserData for ReviewerKind {
        methods.add_method("get_reviews", |lua, this, ()| {
            let tbl = lua.create_table()?;
            for (i, review) in this.get_reviews().iter().enumerate() {
-               let entry = lua.create_table()?;
-               entry.set("title", review.title.clone())?;
-               entry.set("review_id", review.review_id)?;
-               tbl.set(i + 1, entry)?;
+               tbl.set(i + 1, lua.create_userdata(review.clone())?)?;
            }
            Ok(tbl)
        });
        methods.add_method("get_comments_for_review", |_, this, review_id: i32| {
            match this.get_review_by_id(review_id) {
-               Some(review) => this.get_comments_for_review(review).map_err(LuaError::RuntimeError),
+               Some(review) => review.fetch_comments().map_err(LuaError::RuntimeError),
                None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
            }
        });
        methods.add_method("get_discussions_for_review", |_, this, review_id: i32| {
            match this.get_review_by_id(review_id) {
-               Some(review) => this.get_discussions_for_review(review).map_err(LuaError::RuntimeError),
+               Some(review) => review.fetch_discussions().map_err(LuaError::RuntimeError),
                None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
            }
        });
        methods.add_method("get_files_for_review", |_, this, review_id: i32| {
            match this.get_review_by_id(review_id) {
-               Some(review) => this.get_files_for_review(review).map_err(LuaError::RuntimeError),
+               Some(review) => review.fetch_changed_files().map_err(LuaError::RuntimeError),
                None => Err(LuaError::RuntimeError(format!("no review found with id {}", review_id))),
            }
        });
@@ -108,11 +87,8 @@ impl LuaUserData for ReviewerKind {
 }
 
 pub trait Reviewer {
-    fn set_reviews(&mut self) -> Result<(), String>;
     fn get_origin(&self) -> &str;
-    fn get_reviews(&self) -> &Vec<Review>;
     fn get_review_by_id(&self, id: i32) -> Option<&Review>;
-    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String>;
-    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String>;
-    fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String>;
+    fn get_reviews(&self) -> &Vec<Review>;
+    fn set_reviews(&mut self) -> Result<(), String>;
 }

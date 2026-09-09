@@ -45,16 +45,12 @@ end
 function M.cli_test_func()
   for name, value in pairs(reviewer_native) do
       print("plugin funcs")
-      print(name, type(value))
+      print("plugin funcs: ", name..": "..type(value))
   end
   local reviewer = require('reviewer-nvim.helpers').reviewer()
   local selected_review = reviewer:get_reviews()[1]
-  print("comments")
-  local data = reviewer:get_discussions_for_review(selected_review.review_id)
-  for _, d in ipairs(data) do
-    for _, c in ipairs(d.comments) do
-      print(c.body)
-    end
+  for index, value in ipairs(reviewer:get_reviews()) do
+    print(index, value.title)
   end
 end
 

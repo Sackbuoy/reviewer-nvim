@@ -2,11 +2,9 @@ mod comment;
 mod discussion;
 mod file;
 
-use serde::Deserialize;
-use serde_json::Value;
-
 use super::reviewer::Reviewer;
-use crate::platform::{Comment, Discussion, File, Review};
+use crate::platform::{Review};
+use crate::platform::review::Platform;
 use crate::platform::util;
 
 pub struct GithubReviewer {
@@ -42,6 +40,7 @@ impl Reviewer for GithubReviewer {
             "--json", "number",
             "--json", "state",
             "--json", "title",
+            "--json", "body",
         ];
 
         let stdout: String;
@@ -54,6 +53,11 @@ impl Reviewer for GithubReviewer {
             Ok(val) => self.reviews = val,
             Err(err) => return Err(format!("failed to unpack review list json: {}", err)),
         };
+
+        for review in &mut self.reviews {
+            review.bin = self.bin.clone();
+            review.platform = Platform::Github;
+        }
 
         Ok(())
     }
@@ -70,82 +74,4 @@ impl Reviewer for GithubReviewer {
         self.reviews.iter().find(|r| r.review_id == id)
     }
 
-    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
-        let id = review.review_id.to_string();
-        let args = ["pr", "view", &id, "--json", "comments"];
-
-        #[derive(Deserialize)]
-        struct CommentsResponse {
-            comments: Vec<comment::GithubComment>,
-        }
-
-        let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute command: {}", e))?;
-
-        let resp: CommentsResponse = serde_json::from_str(&stdout)
-            .map_err(|e| format!("failed to unpack json comments data: {}", e))?;
-
-        Ok(resp.comments.into_iter().map(Comment::from).collect())
-    }
-
-    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String> {
-        let number_var = format!("number={}", review.review_id);
-        let query = "query($owner: String!, $repo: String!, $number: Int!) { \
-            repository(owner: $owner, name: $repo) { \
-                pullRequest(number: $number) { \
-                    reviewThreads(first: 100) { \
-                        nodes { \
-                            path line startLine originalLine originalStartLine \
-                            comments(first: 100) { \
-                                nodes { author { login } body } \
-                            } \
-                        } \
-                    } \
-                } \
-            } \
-        }";
-        let query_field = format!("query={}", query);
-
-        let args = [
-            "api", "graphql",
-            "-F", "owner={owner}",
-            "-F", "repo={repo}",
-            "-F", &number_var,
-            "-f", &query_field,
-        ];
-
-        let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute command: {}", e))?;
-
-        let v: Value = serde_json::from_str(&stdout)
-            .map_err(|e| format!("failed to deserialize discussions response: {}", e))?;
-
-        let nodes = v
-            .pointer("/data/repository/pullRequest/reviewThreads/nodes")
-            .cloned()
-            .unwrap_or(Value::Null);
-
-        let raw: Vec<discussion::GithubDiscussion> = serde_json::from_value(nodes)
-            .map_err(|e| format!("failed to parse discussions data: {}", e))?;
-
-        Ok(raw.into_iter().map(Discussion::from).collect())
-    }
-
-    fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String> {
-        let id = review.review_id.to_string();
-        let args = ["pr", "view", &id, "--json", "files"];
-
-        #[derive(Deserialize)]
-        struct FilesResponse {
-            files: Vec<file::GithubFile>,
-        }
-
-        let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute command: {}", e))?;
-
-        let resp: FilesResponse = serde_json::from_str(&stdout)
-            .map_err(|e| format!("failed to unpack json files data: {}", e))?;
-
-        Ok(resp.files.into_iter().map(File::from).collect())
-    }
 }

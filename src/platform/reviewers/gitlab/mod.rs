@@ -2,16 +2,9 @@ mod comment;
 mod discussion;
 mod file;
 
-use std::ffi::OsStr;
-use std::process::{Command, Output};
-
-use std::collections::HashMap;
-
-use serde::Deserialize;
-use serde_json::Value;
-
 use super::reviewer::Reviewer;
-use crate::platform::{Comment, Discussion, File, Review};
+use crate::platform::Review;
+use crate::platform::review::Platform;
 use crate::platform::util;
 
 pub struct GitlabReviewer {
@@ -56,6 +49,11 @@ impl Reviewer for GitlabReviewer {
             Err(err) => return Err(format!("failed to unpack json reviews list: {}", err)),
         };
 
+        for review in &mut self.reviews {
+            review.bin = self.bin.clone();
+            review.platform = Platform::Gitlab;
+        }
+
         Ok(())
     }
 
@@ -71,115 +69,4 @@ impl Reviewer for GitlabReviewer {
         self.reviews.iter().find(|r| r.review_id == id)
     }
 
-    fn get_comments_for_review(&self, review: &Review) -> Result<Vec<Comment>, String> {
-        let endpoint = format!(
-            "projects/:fullpath/merge_requests/{}/discussions",
-            review.review_id
-        );
-        let args = ["api", &endpoint, "--paginate"];
-
-        let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute comments command: {}", e))?;
-
-        let discussions: Vec<discussion::GitlabDiscussion> = serde_json::from_str(&stdout)
-            .map_err(|e| format!("failed to unpack json comments data: {}", e))?;
-
-        Ok(discussions
-            .into_iter()
-            .filter(|d| d.individual_note)
-            .flat_map(Comment::try_from)
-            .collect())
-    }
-
-    fn get_discussions_for_review(&self, review: &Review) -> Result<Vec<Discussion>, String> {
-        let endpoint = format!(
-            "projects/:fullpath/merge_requests/{}/discussions",
-            review.review_id
-        );
-        let args = ["api", &endpoint, "--paginate"];
-
-        let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute discussions command: {}", e))?;
-
-        let raw: Vec<discussion::GitlabDiscussion> = serde_json::from_str(&stdout)
-            .map_err(|e| format!("failed to unpack json discussions data: {}", e))?;
-
-        Ok(raw
-            .into_iter()
-            .filter(|d| !d.individual_note)
-            .map(Discussion::from)
-            .collect())
-    }
-
-    fn get_files_for_review(&self, review: &Review) -> Result<Vec<File>, String> {
-        // GraphQL: fetch path, additions, deletions
-        let iid = format!("iid={}", review.review_id);
-        let query = "query($fullPath: ID!, $iid: String!) { \
-            project(fullPath: $fullPath) { \
-                mergeRequest(iid: $iid) { \
-                    diffStats { path additions deletions } \
-                } \
-            } \
-        }";
-        let query_field = format!("query={}", query);
-
-        let graphql_args = [
-            "api", "graphql",
-            "-F", "fullPath=:fullpath",
-            "-f", &iid,
-            "-f", &query_field,
-        ];
-
-        #[derive(Deserialize)]
-        struct DiffStat {
-            path: String,
-            additions: i32,
-            deletions: i32,
-        }
-
-        let graphql_stdout = util::execute_bin(&self.bin, &graphql_args)
-            .map_err(|e| format!("failed to execute graphql command: {}", e))?;
-
-        let graphql_json: Value = serde_json::from_str(&graphql_stdout)
-            .map_err(|e| format!("failed to deserialize graphql response: {}", e))?;
-
-        let diff_stats_raw = graphql_json
-            .pointer("/data/project/mergeRequest/diffStats")
-            .cloned()
-            .unwrap_or(Value::Null);
-
-        let diff_stats: Vec<DiffStat> = serde_json::from_value(diff_stats_raw)
-            .map_err(|e| format!("failed to parse diffStats: {}", e))?;
-
-        // fetch change types
-        let endpoint = format!("projects/:fullpath/merge_requests/{}/changes", review.review_id);
-        let changes_args = ["api", &endpoint];
-
-        #[derive(Deserialize)]
-        struct ChangesResponse {
-            changes: Vec<file::GitlabFile>,
-        }
-
-        let changes_stdout = util::execute_bin(&self.bin, &changes_args)
-            .map_err(|e| format!("failed to execute changes command: {}", e))?;
-
-        let changes_resp: ChangesResponse = serde_json::from_str(&changes_stdout)
-            .map_err(|e| format!("failed to unpack json changes data: {}", e))?;
-
-        let change_type_map: HashMap<String, String> = changes_resp.changes
-            .iter()
-            .map(|f| (f.new_path.clone(), f.change_type().to_string()))
-            .collect();
-
-        Ok(diff_stats
-            .into_iter()
-            .map(|stat| {
-                let change_type = change_type_map
-                    .get(&stat.path)
-                    .cloned()
-                    .unwrap_or_else(|| "MODIFIED".to_string());
-                File::new(stat.path, stat.additions, stat.deletions, change_type)
-            })
-            .collect())
-    }
 }

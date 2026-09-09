@@ -1,6 +1,20 @@
-use serde::Deserialize;
+use std::collections::HashMap;
 
-#[derive(Debug, Deserialize)]
+use mlua::prelude::*;
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::platform::{Comment, Discussion, File};
+use crate::platform::util;
+
+#[derive(Debug, Default, Clone, Copy)]
+pub enum Platform {
+    #[default]
+    Github,
+    Gitlab,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Review {
     #[serde(alias = "iid")]
     #[serde(alias = "number")]
@@ -9,4 +23,312 @@ pub struct Review {
     pub title: String,
     #[serde(alias = "web_url")]
     pub url: String,
+
+    #[serde(skip)]
+    pub bin: String,
+    #[serde(skip)]
+    pub platform: Platform,
+    #[serde(skip)]
+    pub comments: Vec<Comment>,
+    #[serde(skip)]
+    pub discussions: Vec<Discussion>,
+    #[serde(skip)]
+    pub changed_files: Vec<File>,
+}
+
+impl Review {
+    pub fn fetch_comments(&self) -> Result<Vec<Comment>, String> {
+        match self.platform {
+            Platform::Github => {
+                let id = self.review_id.to_string();
+                let args = ["pr", "view", &id, "--json", "comments"];
+
+                #[derive(Deserialize)]
+                struct Author { login: String }
+                #[derive(Deserialize)]
+                struct GhComment { author: Author, body: String }
+                #[derive(Deserialize)]
+                struct CommentsResponse { comments: Vec<GhComment> }
+
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to execute command: {}", e))?;
+                let resp: CommentsResponse = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to unpack json comments data: {}", e))?;
+                Ok(resp.comments.into_iter().map(|c| Comment::new(c.author.login, c.body)).collect())
+            }
+            Platform::Gitlab => {
+                let endpoint = format!(
+                    "projects/:fullpath/merge_requests/{}/discussions",
+                    self.review_id
+                );
+                let args = ["api", &endpoint, "--paginate"];
+
+                #[derive(Deserialize)]
+                struct Author { username: String }
+                #[derive(Deserialize)]
+                struct Note { body: String, author: Author, system: bool }
+                #[derive(Deserialize)]
+                struct GlDiscussion { individual_note: bool, notes: Vec<Note> }
+
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to execute comments command: {}", e))?;
+                let discussions: Vec<GlDiscussion> = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to unpack json comments data: {}", e))?;
+                Ok(discussions
+                    .into_iter()
+                    .filter(|d| d.individual_note)
+                    .filter_map(|d| d.notes.into_iter().find(|n| !n.system))
+                    .map(|n| Comment::new(n.author.username, n.body))
+                    .collect())
+            }
+        }
+    }
+
+    pub fn fetch_discussions(&self) -> Result<Vec<Discussion>, String> {
+        match self.platform {
+            Platform::Github => {
+                let number_var = format!("number={}", self.review_id);
+                let query = "query($owner: String!, $repo: String!, $number: Int!) { \
+                    repository(owner: $owner, name: $repo) { \
+                        pullRequest(number: $number) { \
+                            reviewThreads(first: 100) { \
+                                nodes { \
+                                    path line startLine originalLine originalStartLine \
+                                    comments(first: 100) { \
+                                        nodes { author { login } body } \
+                                    } \
+                                } \
+                            } \
+                        } \
+                    } \
+                }";
+                let query_field = format!("query={}", query);
+                let args = [
+                    "api", "graphql",
+                    "-F", "owner={owner}",
+                    "-F", "repo={repo}",
+                    "-F", &number_var,
+                    "-f", &query_field,
+                ];
+
+                #[derive(Deserialize)]
+                struct DiscussionAuthor { login: String }
+                #[derive(Deserialize)]
+                struct DiscussionComment { author: DiscussionAuthor, body: String }
+                #[derive(Deserialize)]
+                struct CommentsNodes { nodes: Vec<DiscussionComment> }
+                #[derive(Deserialize)]
+                struct GhDiscussion {
+                    path: String,
+                    line: i32,
+                    #[serde(rename = "startLine")]
+                    start_line: i32,
+                    #[serde(rename = "originalLine")]
+                    original_line: i32,
+                    #[serde(rename = "originalStartLine")]
+                    original_start_line: Option<i32>,
+                    comments: CommentsNodes,
+                }
+
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to execute command: {}", e))?;
+                let v: Value = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to deserialize discussions response: {}", e))?;
+                let nodes = v
+                    .pointer("/data/repository/pullRequest/reviewThreads/nodes")
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                let raw: Vec<GhDiscussion> = serde_json::from_value(nodes)
+                    .map_err(|e| format!("failed to parse discussions data: {}", e))?;
+                Ok(raw.into_iter().map(|g| {
+                    let comments = g.comments.nodes.into_iter()
+                        .map(|c| Comment::new(c.author.login, c.body))
+                        .collect();
+                    Discussion::new(g.path, g.line, g.start_line, g.original_line, g.original_start_line, comments)
+                }).collect())
+            }
+            Platform::Gitlab => {
+                let endpoint = format!(
+                    "projects/:fullpath/merge_requests/{}/discussions",
+                    self.review_id
+                );
+                let args = ["api", &endpoint, "--paginate"];
+
+                #[derive(Deserialize)]
+                struct Author { username: String }
+                #[derive(Deserialize)]
+                struct NotePosition { new_path: Option<String>, new_line: Option<i32> }
+                #[derive(Deserialize)]
+                struct Note { body: String, author: Author, position: Option<NotePosition>, system: bool }
+                #[derive(Deserialize)]
+                struct GlDiscussion { individual_note: bool, notes: Vec<Note> }
+
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to execute discussions command: {}", e))?;
+                let raw: Vec<GlDiscussion> = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to unpack json discussions data: {}", e))?;
+                Ok(raw.into_iter().filter(|d| !d.individual_note).map(|g| {
+                    let notes: Vec<Note> = g.notes.into_iter().filter(|n| !n.system).collect();
+                    let path = notes.first()
+                        .and_then(|n| n.position.as_ref())
+                        .and_then(|p| p.new_path.clone())
+                        .unwrap_or_default();
+                    let line = notes.first()
+                        .and_then(|n| n.position.as_ref())
+                        .and_then(|p| p.new_line)
+                        .unwrap_or(0);
+                    let comments = notes.into_iter()
+                        .map(|n| Comment::new(n.author.username, n.body))
+                        .collect();
+                    Discussion::new(path, line, line, line, None, comments)
+                }).collect())
+            }
+        }
+    }
+
+    pub fn fetch_changed_files(&self) -> Result<Vec<File>, String> {
+        match self.platform {
+            Platform::Github => {
+                let id = self.review_id.to_string();
+                let args = ["pr", "view", &id, "--json", "files"];
+
+                #[derive(Deserialize)]
+                struct GhFile {
+                    path: String,
+                    additions: i32,
+                    deletions: i32,
+                    #[serde(rename = "changeType")]
+                    change_type: String,
+                }
+                #[derive(Deserialize)]
+                struct FilesResponse { files: Vec<GhFile> }
+
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to execute command: {}", e))?;
+                let resp: FilesResponse = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to unpack json files data: {}", e))?;
+                Ok(resp.files.into_iter()
+                    .map(|f| File::new(f.path, f.additions, f.deletions, f.change_type))
+                    .collect())
+            }
+            Platform::Gitlab => {
+                let iid = format!("iid={}", self.review_id);
+                let query = "query($fullPath: ID!, $iid: String!) { \
+                    project(fullPath: $fullPath) { \
+                        mergeRequest(iid: $iid) { \
+                            diffStats { path additions deletions } \
+                        } \
+                    } \
+                }";
+                let query_field = format!("query={}", query);
+                let graphql_args = [
+                    "api", "graphql",
+                    "-F", "fullPath=:fullpath",
+                    "-f", &iid,
+                    "-f", &query_field,
+                ];
+
+                #[derive(Deserialize)]
+                struct DiffStat { path: String, additions: i32, deletions: i32 }
+
+                let graphql_stdout = util::execute_bin(&self.bin, &graphql_args)
+                    .map_err(|e| format!("failed to execute graphql command: {}", e))?;
+                let graphql_json: Value = serde_json::from_str(&graphql_stdout)
+                    .map_err(|e| format!("failed to deserialize graphql response: {}", e))?;
+                let diff_stats_raw = graphql_json
+                    .pointer("/data/project/mergeRequest/diffStats")
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                let diff_stats: Vec<DiffStat> = serde_json::from_value(diff_stats_raw)
+                    .map_err(|e| format!("failed to parse diffStats: {}", e))?;
+
+                let endpoint = format!("projects/:fullpath/merge_requests/{}/changes", self.review_id);
+                let changes_args = ["api", &endpoint];
+
+                #[derive(Deserialize)]
+                struct GlFile { new_path: String, new_file: bool, renamed_file: bool, deleted_file: bool }
+                #[derive(Deserialize)]
+                struct ChangesResponse { changes: Vec<GlFile> }
+
+                let changes_stdout = util::execute_bin(&self.bin, &changes_args)
+                    .map_err(|e| format!("failed to execute changes command: {}", e))?;
+                let changes_resp: ChangesResponse = serde_json::from_str(&changes_stdout)
+                    .map_err(|e| format!("failed to unpack json changes data: {}", e))?;
+
+                let change_type_map: HashMap<String, String> = changes_resp.changes
+                    .iter()
+                    .map(|f| {
+                        let ct = if f.new_file { "ADDED" }
+                                 else if f.deleted_file { "DELETED" }
+                                 else if f.renamed_file { "RENAMED" }
+                                 else { "MODIFIED" };
+                        (f.new_path.clone(), ct.to_string())
+                    })
+                    .collect();
+
+                Ok(diff_stats.into_iter().map(|stat| {
+                    let change_type = change_type_map
+                        .get(&stat.path)
+                        .cloned()
+                        .unwrap_or_else(|| "MODIFIED".to_string());
+                    File::new(stat.path, stat.additions, stat.deletions, change_type)
+                }).collect())
+            }
+        }
+    }
+
+    pub fn set_comments(&mut self) -> Result<(), String> {
+        self.comments = self.fetch_comments()?;
+        Ok(())
+    }
+
+    pub fn set_discussions(&mut self) -> Result<(), String> {
+        self.discussions = self.fetch_discussions()?;
+        Ok(())
+    }
+
+    pub fn set_changed_files(&mut self) -> Result<(), String> {
+        self.changed_files = self.fetch_changed_files()?;
+        Ok(())
+    }
+
+    pub fn get_comments(&self) -> &Vec<Comment> {
+        &self.comments
+    }
+
+    pub fn get_discussions(&self) -> &Vec<Discussion> {
+        &self.discussions
+    }
+
+    pub fn get_changed_files(&self) -> &Vec<File> {
+        &self.changed_files
+    }
+}
+
+impl LuaUserData for Review {
+    fn add_fields<F: LuaUserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("review_id", |_, this| Ok(this.review_id));
+        fields.add_field_method_get("title", |_, this| Ok(this.title.clone()));
+    }
+
+    fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("get_review_id", |_, this, ()| Ok(this.review_id));
+        methods.add_method("get_title", |_, this, ()| Ok(this.title.clone()));
+        methods.add_method("get_state", |_, this, ()| Ok(this.state.clone()));
+        methods.add_method("get_url", |_, this, ()| Ok(this.url.clone()));
+
+        methods.add_method_mut("set_comments", |_, this, ()| {
+            this.set_comments().map_err(LuaError::RuntimeError)
+        });
+        methods.add_method_mut("set_discussions", |_, this, ()| {
+            this.set_discussions().map_err(LuaError::RuntimeError)
+        });
+        methods.add_method_mut("set_changed_files", |_, this, ()| {
+            this.set_changed_files().map_err(LuaError::RuntimeError)
+        });
+
+        methods.add_method("get_comments", |_, this, ()| Ok(this.comments.clone()));
+        methods.add_method("get_discussions", |_, this, ()| Ok(this.discussions.clone()));
+        methods.add_method("get_changed_files", |_, this, ()| Ok(this.changed_files.clone()));
+    }
 }

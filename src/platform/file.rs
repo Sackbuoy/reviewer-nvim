@@ -1,6 +1,6 @@
 use mlua::prelude::*;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct File {
     pub path: String,
     pub additions: i32,

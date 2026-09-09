@@ -2,7 +2,7 @@ use mlua::prelude::*;
 
 use crate::platform::Comment;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Discussion {
     pub path: String,
     pub line: i32,
