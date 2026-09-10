@@ -2,7 +2,7 @@ local M = {}
 
 local pickers = {}
 
-pickers.telescope = function(reviews, on_select)
+pickers.telescope = function(items, on_select, display_fn)
   local telescope = require("telescope.pickers")
   local finders   = require("telescope.finders")
   local conf      = require("telescope.config").values
@@ -11,12 +11,13 @@ pickers.telescope = function(reviews, on_select)
 
   telescope.new({}, {
     finder = finders.new_table({
-      results = reviews,
-      entry_maker = function(review)
+      results = items,
+      entry_maker = function(item)
+        local label = display_fn(item)
         return {
-          value   = review,
-          display = review.title,
-          ordinal = review.title,
+          value   = item,
+          display = label,
+          ordinal = label,
         }
       end,
     }),
@@ -31,15 +32,16 @@ pickers.telescope = function(reviews, on_select)
   }):find()
 end
 
-pickers["fzf-lua"] = function(reviews, on_select)
+pickers["fzf-lua"] = function(items, on_select, display_fn)
   local fzf = require("fzf-lua")
-  local items = {}
+  local labels = {}
   local index = {}
-  for _, review in ipairs(reviews) do
-    table.insert(items, review.title)
-    index[review.title] = review
+  for _, item in ipairs(items) do
+    local label = display_fn(item)
+    table.insert(labels, label)
+    index[label] = item
   end
-  fzf.fzf_exec(items, {
+  fzf.fzf_exec(labels, {
     actions = {
       ["default"] = function(selected)
         on_select(index[selected[1]])
@@ -48,22 +50,24 @@ pickers["fzf-lua"] = function(reviews, on_select)
   })
 end
 
-pickers.native = function(reviews, on_select)
-  vim.ui.select(reviews, {
-    prompt = "Select review",
-    format_item = function(review) return review.title end,
+pickers.native = function(items, on_select, display_fn)
+  vim.ui.select(items, {
+    prompt = "Select",
+    format_item = display_fn,
   }, function(selected)
     if selected then on_select(selected) end
   end)
 end
 
-function M.pick(reviews, on_select)
- local config = require("reviewer-nvim.config")
- local pick = pickers[config.options.picker]
- if not pick then
-   error("unknown picker: " .. tostring(config.options.picker))
- end
- pick(reviews, on_select)
+-- display_fn is optional; defaults to item.title (suitable for reviews)
+function M.pick(items, on_select, display_fn)
+  display_fn = display_fn or function(item) return item.title end
+  local config = require("reviewer-nvim.config")
+  local pick = pickers[config.options.picker]
+  if not pick then
+    error("unknown picker: " .. tostring(config.options.picker))
+  end
+  pick(items, on_select, display_fn)
 end
 
 return M

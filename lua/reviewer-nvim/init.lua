@@ -8,22 +8,25 @@ function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
 end
 
+function M.select_review_file()
+  local r = s.get_review()
+  if r == nil then
+    print("no active review")
+    return
+  end
 
-function mytestfunc()
-  -- option 1: this call populates all of the member data
-  local reviewer = reviewer_native.new_reviewer()
+  r:set_changed_files()
+  s.set(r, nil, nil, r:get_changed_files())
 
-  -- option 2: this initializes a mostly empty object
-  local reviewer = reviewer_native.new_reviewer()
-  local review = reviewer:get_reviews()[1]
-  local comments = reviewer:fetch_comments(review)
-  reviewer:set_comments(comments)
-
-  reviewer:set_reviews()
-  reviewer:set_comments()
-
-  -- ...
-  reviewer:get_reviews()
+  require("reviewer-nvim.pickers").pick(s.get_files(), function(selected)
+    print("selected: " .. selected.path)
+    vim.cmd("edit " .. selected.path)
+  end, function(f)
+    local added = "0"
+    local deleted = "0"
+    if f.additions ~= nil then added = tostring(f.additions) end
+    if f.deleted ~= nil then deleted = tostring(f.additions) end
+    return "[+"..added.."/-"..deleted.."]".." "..f.path end)
 end
 
 -- return a list of reviews for the current repo
@@ -40,8 +43,8 @@ function M.select_review()
    require("reviewer-nvim.pickers").pick(reviews, function(selected)
      print("selected: " .. selected.title)
      selected:set_comments()
-     s.set(selected, selected.get_comments, nil, nil)
-     desc.open(selected, selected:get_comments())
+     s.set(selected, selected:get_comments(), nil, selected:get_changed_files())
+     desc.open(selected, s.get_comments())
    end)
 end
 
@@ -58,6 +61,11 @@ function M.cli_test_func()
   print(r.description)
   print(r.comments)
   print(r.discussions)
+  print("======================")
+  r:set_changed_files()
+  for _, f in pairs(r:get_changed_files()) do
+    print(f.path)
+  end
 end
 
 return M
