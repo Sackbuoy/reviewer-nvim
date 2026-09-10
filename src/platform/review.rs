@@ -4,7 +4,8 @@ use mlua::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::platform::{Comment, Discussion, File};
+use crate::platform::{Comment, Discussion, File, FileDiff};
+use crate::platform::diff::parse_unified_diff;
 use crate::platform::util;
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -309,6 +310,14 @@ impl Review {
     pub fn get_changed_files(&self) -> &Vec<File> {
         &self.changed_files
     }
+
+    pub fn fetch_file_diff(&self, file_path: &str) -> Result<FileDiff, String> {
+        let git = "git".to_string();
+        let args = ["diff", &self.target_branch, "--", file_path];
+        let stdout = util::execute_bin(&git, &args)
+            .map_err(|e| format!("failed to run git diff: {}", e))?;
+        Ok(parse_unified_diff(&stdout))
+    }
 }
 
 impl LuaUserData for Review {
@@ -339,5 +348,8 @@ impl LuaUserData for Review {
         methods.add_method("get_comments", |_, this, ()| Ok(this.comments.clone()));
         methods.add_method("get_discussions", |_, this, ()| Ok(this.discussions.clone()));
         methods.add_method("get_changed_files", |_, this, ()| Ok(this.changed_files.clone()));
+        methods.add_method("fetch_file_diff", |_, this, file_path: String| {
+            this.fetch_file_diff(&file_path).map_err(LuaError::RuntimeError)
+        });
     }
 }

@@ -21,7 +21,10 @@ function M.select_review_file()
 
   require("reviewer-nvim.pickers").pick(s.get_files(), function(selected)
     print("selected: " .. selected.path)
-    vim.cmd("edit " .. selected.path)
+     local diff = r:fetch_file_diff(selected.path)
+     vim.cmd("edit " .. selected.path)
+     local bufnr = vim.api.nvim_get_current_buf()
+     require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
   end, function(f)
     local added = "0"
     local deleted = "0"
