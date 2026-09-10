@@ -38,7 +38,7 @@ impl Reviewer for GitlabReviewer {
         let args = [
             "mr", "list",
             "-F", "json",
-            "--jq", ".[] | [{title, iid, web_url, state}]",
+            "--jq", ".[] | [{title, iid, web_url, state, description}]",
         ];
 
         let stdout = util::execute_bin(&self.bin, &args)

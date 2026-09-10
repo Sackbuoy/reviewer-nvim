@@ -6,7 +6,9 @@ local reviewer_native = require('libreviewer_native')
 -- Returns the upstream (origin) URL of the git repo in the current
 -- working directory, or nil + error message on failure.
 function M.get_git_upstream_url()
-  local handle = io.popen("git config --get remote.origin.url 2>&1")
+  local git_remote = os.getenv("GIT_REMOTE")
+  local command = "git config --get remote."..git_remote..".url 2>&1"
+  local handle = io.popen(command)
   if not handle then
     return nil, "failed to invoke git"
   end

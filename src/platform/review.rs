@@ -23,6 +23,8 @@ pub struct Review {
     pub title: String,
     #[serde(alias = "web_url")]
     pub url: String,
+    #[serde(alias = "body")]
+    pub description: String,
 
     #[serde(skip)]
     pub bin: String,
@@ -309,6 +311,7 @@ impl LuaUserData for Review {
     fn add_fields<F: LuaUserDataFields<Self>>(fields: &mut F) {
         fields.add_field_method_get("review_id", |_, this| Ok(this.review_id));
         fields.add_field_method_get("title", |_, this| Ok(this.title.clone()));
+        fields.add_field_method_get("description", |_, this| Ok(this.description.clone()));
     }
 
     fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {

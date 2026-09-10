@@ -50,7 +50,7 @@ function M.cli_test_func()
   local reviewer = require('reviewer-nvim.helpers').reviewer()
   local selected_review = reviewer:get_reviews()[1]
   for index, value in ipairs(reviewer:get_reviews()) do
-    print(index, value.title)
+    print(index, value.description)
   end
 end
 

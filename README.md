@@ -29,7 +29,7 @@ The Lua handles and stores the state of the review - displaying content to user
 - `:SelectReview`
   - Use configured picker to select review
   - Upon selection, initialize/populate review object
-  - Once initialized, present user with review description and top-level comments
+  - Once initialized, present user with review description and top-level comments(probably in scratch buffer)
 - `:SelectReviewDiscussion`
   - Use configured picker to select discussion
   - Upon selection, jump to file diff on relevant line
@@ -97,8 +97,8 @@ this will pull up the configured picker
 
 ## Next up
 ### Phase I: Read-only
-File/Comment/Discussion setters and getters for reviewers
-get* methods making API calls should be renamed to fetch*
-on_select_review handler -> calls review setters
-lua commands for start_review, select_comment, select_discussion, select_file
-lua implementations for 
+End State of this phase: user should be able to select a review with configured picker,
+which then presents the review description and comments(probably in a scratch buffer),
+then select a review file, which jumps to that file in the review, then select a discussion,
+which jumps to the line in the file that the discussion pertains to
+
