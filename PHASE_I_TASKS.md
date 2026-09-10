@@ -17,35 +17,35 @@ select a changed file → jump to that file → select a discussion → jump to 
 
 ## 2. Lua — State module
 
-- [ ] Create `lua/reviewer-nvim/state.lua` to hold:
+- [x] Create `lua/reviewer-nvim/state.lua` to hold:
   - `active_review` — the currently selected `Review` userdata object
   - `comments` — top-level comments table
   - `discussions` — discussions table
   - `files` — changed files table
-- [ ] Expose `M.set(review, comments, discussions, files)` and `M.get()` helpers
+- [x] Expose `M.set(review, comments, discussions, files)` and `M.get()` helpers
 
 ---
 
 ## 3. Lua — Complete `select_review` flow
 
-- [ ] After the picker resolves, call `reviewer:get_comments_for_review(review.review_id)`,
+- [x] After the picker resolves, call `reviewer:get_comments_for_review(review.review_id)`,
   `get_discussions_for_review`, and `get_files_for_review` on the reviewer
-- [ ] Store results in `state`
-- [ ] Open the review description buffer (see task 4)
+- [x] Store results in `state`
+- [x] Open the review description buffer (see task 4)
 
 ---
 
 ## 4. Lua — Review description buffer
 
-- [ ] Create `lua/reviewer-nvim/ui/description.lua`
-- [ ] `M.open(review, comments)` opens a scratch buffer (unlisted, `nofile`, read-only)
+- [x] Create `lua/reviewer-nvim/ui/description.lua`
+- [x] `M.open(review, comments)` opens a scratch buffer (unlisted, `nofile`, read-only)
   and renders:
   - Title, state, URL as a header
   - `body` (review description / MR description)
   - Separator
   - Each top-level comment: author + body
-- [ ] Set the buffer name to something identifiable (e.g. `reviewer://description`)
-- [ ] Re-use the buffer if it already exists (don't open duplicates)
+- [x] Set the buffer name to something identifiable (e.g. `reviewer://description`)
+- [x] Re-use the buffer if it already exists (don't open duplicates)
 
 ---
 

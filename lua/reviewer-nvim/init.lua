@@ -1,6 +1,8 @@
 local M = {}
 
 local reviewer_native = require('libreviewer_native')
+local s = require("reviewer-nvim.state")
+local desc = require("reviewer-nvim.ui.description")
 
 function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
@@ -37,8 +39,9 @@ function M.select_review()
 
    require("reviewer-nvim.pickers").pick(reviews, function(selected)
      print("selected: " .. selected.title)
-     vim.notify("selected: " .. selected.title)
-     -- TODO: add reviewer:start_review(selected) call
+     selected:set_comments()
+     s.set(selected, selected.get_comments, nil, nil)
+     desc.open(selected, selected:get_comments())
    end)
 end
 
@@ -48,10 +51,13 @@ function M.cli_test_func()
       print("plugin funcs: ", name..": "..type(value))
   end
   local reviewer = require('reviewer-nvim.helpers').reviewer()
-  local selected_review = reviewer:get_reviews()[1]
-  for index, value in ipairs(reviewer:get_reviews()) do
-    print(index, value.description)
-  end
+  local r = reviewer:get_reviews()[1]
+  s.set(r, r.comments, r.discussions, r.files)
+
+  print(r.title)
+  print(r.description)
+  print(r.comments)
+  print(r.discussions)
 end
 
 return M
