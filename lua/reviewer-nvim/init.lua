@@ -3,6 +3,7 @@ local M = {}
 local reviewer_native = require('libreviewer_native')
 local s = require("reviewer-nvim.state")
 local desc = require("reviewer-nvim.ui.description")
+local helpers = require("reviewer-nvim.helpers")
 
 function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
@@ -31,17 +32,19 @@ end
 
 -- return a list of reviews for the current repo
 function M.list_reviews()
-  local reviewer = require('reviewer-nvim.helpers').reviewer()
+  local reviewer = helpers.reviewer()
   return reviewer:get_reviews()
 end
 
 -- Open configured picker to select a review
 function M.select_review()
-  local reviewer = require('reviewer-nvim.helpers').reviewer()
+  local reviewer = helpers.reviewer()
   local reviews = reviewer:get_reviews()
+
 
    require("reviewer-nvim.pickers").pick(reviews, function(selected)
      print("selected: " .. selected.title)
+     helpers.git_checkout(selected.source_branch)
      selected:set_comments()
      s.set(selected, selected:get_comments(), nil, selected:get_changed_files())
      desc.open(selected, s.get_comments())
@@ -53,7 +56,7 @@ function M.cli_test_func()
       print("plugin funcs")
       print("plugin funcs: ", name..": "..type(value))
   end
-  local reviewer = require('reviewer-nvim.helpers').reviewer()
+  local reviewer = helpers.reviewer()
   local r = reviewer:get_reviews()[1]
   s.set(r, r.comments, r.discussions, r.files)
 

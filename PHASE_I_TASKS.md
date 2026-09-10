@@ -51,12 +51,12 @@ select a changed file → jump to that file → select a discussion → jump to 
 
 ## 5. Lua — `select_review_file` (`M.select_review_file`)
 
-- [ ] Implement `M.select_review_file()` in `init.lua`
-- [ ] Guard: error/notify if no active review is set in state
-- [ ] Feed `state.files` into the configured picker; display entries as
+- [x] Implement `M.select_review_file()` in `init.lua`
+- [x] Guard: error/notify if no active review is set in state
+- [x] Feed `state.files` into the configured picker; display entries as
   `[+A/-D] path` (additions/deletions counts)
-- [ ] On selection, open the file with `vim.cmd("edit " .. file.path)` (or equivalent)
-- [ ] After opening, apply discussion indicators for that file (see task 7)
+- [x] On selection, open the file with `vim.cmd("edit " .. file.path)` (or equivalent)
+- [x] After opening, apply discussion indicators for that file (see task 7)
 
 ---
 

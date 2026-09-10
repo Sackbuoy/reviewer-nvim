@@ -41,6 +41,8 @@ impl Reviewer for GithubReviewer {
             "--json", "state",
             "--json", "title",
             "--json", "body",
+            "--json", "headRefName",
+            "--json", "baseRefName",
         ];
 
         let stdout: String;

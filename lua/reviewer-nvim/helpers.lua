@@ -25,6 +25,13 @@ function M.get_git_upstream_url()
   return result
 end
 
+function M.git_checkout(branch)
+  local result = vim.system({ "git", "checkout", branch }):wait()
+   if result.code ~= 0 then
+     vim.notify("git checkout failed: " .. result.stderr, vim.log.levels.ERROR)
+   end
+end
+
 -- create reviewer or use cache if it already exists for the current upstream_url
 function M.reviewer()
   local upstream_url, err = M.get_git_upstream_url()

@@ -25,6 +25,10 @@ pub struct Review {
     pub url: String,
     #[serde(alias = "body")]
     pub description: String,
+    #[serde(alias = "headRefName")]
+    pub source_branch: String,
+    #[serde(alias = "baseRefName")]
+    pub target_branch: String,
 
     #[serde(skip)]
     pub bin: String,
@@ -312,6 +316,8 @@ impl LuaUserData for Review {
         fields.add_field_method_get("review_id", |_, this| Ok(this.review_id));
         fields.add_field_method_get("title", |_, this| Ok(this.title.clone()));
         fields.add_field_method_get("description", |_, this| Ok(this.description.clone()));
+        fields.add_field_method_get("source_branch", |_, this| Ok(this.source_branch.clone()));
+        fields.add_field_method_get("target_branch", |_, this| Ok(this.target_branch.clone()));
     }
 
     fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
