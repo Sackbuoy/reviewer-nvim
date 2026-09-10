@@ -2,6 +2,12 @@ local M = {}
 
 local NS = vim.api.nvim_create_namespace("reviewer_nvim_diff")
 
+-- Apply diff highlights and deletion indicators to a buffer.
+--
+-- diff: table returned by review:fetch_file_diff(path)
+--   diff.added_lines    – pure additions: full line DiffAdd highlight
+--   diff.deleted_at     – deletion indicators: sign on the line before the gap
+--   diff.changed_ranges – modifications: inline extmark over changed bytes only
 function M.apply(bufnr, diff)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 
@@ -10,11 +16,24 @@ function M.apply(bufnr, diff)
   end
 
   for _, line in ipairs(diff.deleted_at) do
-    -- Clamp to line 0 for top-of-file deletions (line == 1 → row 0)
-    local row = math.max(0, line - 1)
+    -- del_indicator_line from Rust is the first new-file line AFTER the gap,
+    -- so subtract 2 (not 1) to land on the line before the gap.
+    -- Clamped to 0 for top-of-file deletions.
+    local row = math.max(0, line - 2)
     vim.api.nvim_buf_set_extmark(bufnr, NS, row, 0, {
       sign_text = "▾",
       sign_hl_group = "DiffDelete",
+    })
+  end
+
+  for _, change in ipairs(diff.changed_ranges) do
+    -- Use set_extmark with end_col instead of add_highlight: extmarks are
+    -- strictly column-bounded and won't bleed to the full line even if the
+    -- highlight group has a line-level background (e.g. DiffText → DiffChange).
+    vim.api.nvim_buf_set_extmark(bufnr, NS, change.line - 1, change.col_start, {
+      end_col = change.col_end,
+      hl_group = "DiffText",
+      priority = 200,
     })
   end
 end
