@@ -3,6 +3,26 @@ local M = {}
 local reviewer_native = require('libreviewer_native')
 local s = require("reviewer-nvim.state")
 local desc = require("reviewer-nvim.ui.description")
+local target_file = require("reviewer-nvim.ui.target_file")
+
+local function current_file()
+  local path = vim.api.nvim_buf_get_name(0)
+  if path == "" or vim.startswith(path, "reviewer://") then
+    vim.notify("reviewer: current buffer is not a file", vim.log.levels.WARN)
+    return nil
+  end
+  return path
+end
+
+local function with_review_and_file(fn)
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local path = current_file()
+  if path then fn(review, path) end
+end
 local helpers = require("reviewer-nvim.helpers")
 
 function M.setup(opts)
@@ -52,6 +72,30 @@ function M.select_review()
      s.set(selected, selected:get_comments(), nil, selected:get_changed_files())
      desc.open(selected, s.get_comments())
    end)
+end
+
+function M.open_target_file()
+  with_review_and_file(function(review, path)
+    target_file.open(review, path)
+  end)
+end
+
+function M.open_target_file_vsplit()
+  with_review_and_file(function(review, path)
+    target_file.open_vsplit(review, path)
+  end)
+end
+
+function M.open_target_file_split()
+  with_review_and_file(function(review, path)
+    target_file.open_split(review, path)
+  end)
+end
+
+function M.open_target_file_tab()
+  with_review_and_file(function(review, path)
+    target_file.open_tab(review, path)
+  end)
 end
 
 function M.cli_test_func()

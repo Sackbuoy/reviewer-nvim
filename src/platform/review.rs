@@ -318,6 +318,26 @@ impl Review {
             .map_err(|e| format!("failed to run git diff: {}", e))?;
         Ok(parse_unified_diff(&stdout))
     }
+
+    pub fn fetch_target_file_content(&self, file_path: &str) -> Result<String, String> {
+        let git = "git".to_string();
+
+        // Get the repo root so we can form a repo-relative path for git show
+        let root = util::execute_bin(&git, &["rev-parse", "--show-toplevel"])
+            .map_err(|e| format!("failed to get git root: {}", e))?;
+        let root = root.trim();
+
+        // Strip the repo root prefix to get a path git show can use
+        let rel_path = std::path::Path::new(file_path)
+            .strip_prefix(root)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| file_path.to_string());
+
+        let ref_path = format!("{}:{}", self.target_branch, rel_path);
+        let args = ["show", &ref_path];
+        util::execute_bin(&git, &args)
+            .map_err(|e| format!("failed to fetch target branch file: {}", e))
+    }
 }
 
 impl LuaUserData for Review {
@@ -350,6 +370,9 @@ impl LuaUserData for Review {
         methods.add_method("get_changed_files", |_, this, ()| Ok(this.changed_files.clone()));
         methods.add_method("fetch_file_diff", |_, this, file_path: String| {
             this.fetch_file_diff(&file_path).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
+            this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)
         });
     }
 }
