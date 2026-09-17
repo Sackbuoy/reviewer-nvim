@@ -26,31 +26,7 @@ The Lua handles and stores the state of the review - displaying content to user
   - Input box for replies
 
 ## User commands
-- `:SelectReview`
-  - Use configured picker to select review
-  - Upon selection, initialize/populate review object
-  - Once initialized, present user with review description and top-level comments(probably in scratch buffer)
-- `:SelectReviewDiscussion`
-  - Use configured picker to select discussion
-  - Upon selection, jump to file diff on relevant line
-- `:SelectReviewComment`
-  - Use configured picker to select comment
-  - Upon selection, jump to review description with comment in popup window
-- `:SelectReviewFile`
-  - Use configured picker to select review file
-  - Upon selection, jump to file diff
-- `:ShowReviewDescription`
-  - Jump to buffer with review description
-- `:ShowCurrentLineDiscussion`
-  - Show discussion on current line in pop-up window
-- `:NextReviewFile`
-  - Jump to next changed file in review
-- `:NextReviewDiscussion`
-  - Jump to next changed file in review
-- `:ReviewCommentReply` (only works in comment popup)
-  - Reply to comment in the current comment popup window
-- `:ReviewDiscussionReply`
-  - Reply to discussion in the current comment popup window
+read [user_commands.lua](./lua/reviewer-nvim/user_commands.lua)
 
 ## Desired Workflow
 User selects MR using desired picker(telescope, fzf-lua, native)
@@ -58,42 +34,64 @@ on select, the Review object gets populated with changed files, discussions(comm
 on a particular line), comments(comments on the review as a whole) and the user
 is presented with a buffer containing the description/overview, and comments.
 command to view next file in review.
-use presented with diff(see diffviews).
+use presented with diff.
 Lines with discussions should contain an indicator, command to show discussions
 on current line in a popup window
 
-## Diffviews
-### Side-by-side
-- display old file content on left, new content on right(e.g. diffview)
-### mutually exclusive focus of old state/new state
-- display new file content, command to switch to old content
-### floating window
-- display new file content, command to show old content in floating window
+Instead of a side-by-side diff with panes for comments/changed files, i leaned into
+a more vim-focused workflow:
+Starting a review checks out the target branch and presents a description/overview,
+diffs shown with appropriate highlighting for additions, with a command to show
+the contents of the current file on the _target_ branch
+Commands for the following:
+- select review for current repo
+- selecting Discussion(file/line) 
+- selecting changed file in review
 
 ## Testing/Dev
-First run `cargo build` to generate the .so file and symlink it into the `lua/`
+First run `cargo build` or `nix build` to generate the .so file and symlink it into the `lua/`
 directory
 ```bash
+# if built with nix
+cd lua && ln -sf ../result/lib/libreviewer_native.so libreviewer_native.so
+```
+
+```bash
+# if built with cargo
 cd lua && ln -sf ../target/debug/libreviewer_native.so libreviewer_native.so
 ```
 
-then you can use `test.sh` to run some custom lua that calls the plugin functions
 
-Alternatively, to run the code from the CLI, use `nix run` and it will recompile
-the rust code and execute the plugin exactly as-is(meaning it will have no output since since your running it from the
-CLI, not within neovim)
-
-To test it as a plugin, make sure to have run `cargo build` and placed the symlink
+To test it as a plugin, make sure to have run the build and placed the symlink
 appropriately, then add this line to your Neovim Config:
 ```lua
 vim.opt.runtimepath:prepend("/path/to/reviewer-nvim")
 ```
 
+then in your repo with the review, set the GIT_REMOTE env var(`export GIT_REMOTE=origin`)
+this is just useful for testing github/gitlab right now, will fix later
+
 then start neovim and you will be able to run the plugin functions e.g.
+Select review:
 ```
-:lua require('reviewer-nvim').select_review()
+:ReviewSelect
 ```
-this will pull up the configured picker
+This will populate the Description and top-level comments and present them in a
+scratch buffer
+
+Select Discussion
+```
+:ReviewDiscussionSelect
+```
+this will populate the discussions(comments on specific lines) and present them
+to you in the picker, selecting will jump to that line/file on the source branch
+
+Select Review File
+```
+:ReviewerFileSelect
+```
+this will populate the discussions(comments on specific lines) and present them
+to you in the picker, selecting will jump to that file on the source branch
 
 ## Next up
 ### Phase I: Read-only

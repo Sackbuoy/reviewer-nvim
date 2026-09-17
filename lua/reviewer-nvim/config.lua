@@ -2,7 +2,7 @@ local M = {}
 
 M.defaults = {
   enabled = true,
-  picker = "telescope",
+  picker = "native", -- or telescope or fzf-lua
   log_level = "info",
 }
 
