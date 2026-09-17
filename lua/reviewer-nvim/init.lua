@@ -29,6 +29,29 @@ function M.setup(opts)
   require("reviewer-nvim.config").setup(opts)
 end
 
+function M.open_review_file(review, file)
+  local diff = review:fetch_file_diff(file.path)
+  vim.cmd("edit " .. file.path)
+  local bufnr = vim.api.nvim_get_current_buf()
+  require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+end
+
+function M.open_review_discussion(review, discussion)
+  local diff = review:fetch_file_diff(discussion.path)
+  vim.cmd("edit " .. discussion.path)
+  local bufnr = vim.api.nvim_get_current_buf()
+  vim.api.nvim_win_set_cursor(0, {discussion.line, 0})
+  require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+end
+
+function M.open_review_description(review)
+  print("selected: " .. review.title)
+  helpers.git_checkout(review.source_branch)
+  review:set_comments()
+  s.set(review, review:get_comments(), nil, review:get_changed_files())
+  desc.open(review, s.get_comments())
+end
+
 function M.select_review_file()
   local r = s.get_review()
   if r == nil then
@@ -41,10 +64,7 @@ function M.select_review_file()
 
   require("reviewer-nvim.pickers").pick(s.get_files(), function(selected)
     print("selected: " .. selected.path)
-     local diff = r:fetch_file_diff(selected.path)
-     vim.cmd("edit " .. selected.path)
-     local bufnr = vim.api.nvim_get_current_buf()
-     require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+    M.open_review_file(r, selected)
   end, function(f)
     local added = "0"
     local deleted = "0"
@@ -65,11 +85,7 @@ function M.select_review_discussion()
 
   require("reviewer-nvim.pickers").pick(s.get_discussions(), function(selected)
     print("selected: " .. selected.path)
-     local diff = r:fetch_file_diff(selected.path)
-     vim.cmd("edit " .. selected.path)
-     local bufnr = vim.api.nvim_get_current_buf()
-     vim.api.nvim_win_set_cursor(0, {selected.line, 0})
-     require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+      M.open_review_discussion(r, selected)
   end, function(d)
     return d.path..": "..d.comments[1].body end)
 end
@@ -85,14 +101,9 @@ function M.select_review()
   local reviewer = helpers.reviewer()
   local reviews = reviewer:get_reviews()
 
-
-   require("reviewer-nvim.pickers").pick(reviews, function(selected)
-     print("selected: " .. selected.title)
-     helpers.git_checkout(selected.source_branch)
-     selected:set_comments()
-     s.set(selected, selected:get_comments(), nil, selected:get_changed_files())
-     desc.open(selected, s.get_comments())
-   end)
+  require("reviewer-nvim.pickers").pick(reviews, function(selected)
+    M.open_review_description(selected)
+  end)
 end
 
 function M.open_target_file()

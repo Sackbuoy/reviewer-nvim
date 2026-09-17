@@ -11,6 +11,7 @@ M.options = vim.deepcopy(M.defaults)
 function M.setup(opts)
   opts = opts or {}
   M.options = vim.tbl_deep_extend("force", M.defaults, opts)
+  require("reviewer-nvim.user_commands")
 end
 
 return M

@@ -1,6 +1,6 @@
 local M = {}
 
-local overview_buffer = "reviewer://overview"
+M.OVERVIEW_BUFFER = "reviewer://overview"
 
 local function split_lines(str)
   local result = {}
@@ -17,12 +17,12 @@ local function append(lines, str)
 end
 
 function M.open(review, comments)
-  local bufnr = vim.fn.bufnr(overview_buffer)
+  local bufnr = vim.fn.bufnr(M.OVERVIEW_BUFFER)
   if bufnr ~= -1 then
     return
   end
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_name(buf, overview_buffer)
+  vim.api.nvim_buf_set_name(buf, M.OVERVIEW_BUFFER)
 
   local lines = { review.title, "" }
 
