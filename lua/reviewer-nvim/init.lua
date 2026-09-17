@@ -53,6 +53,27 @@ function M.select_review_file()
     return "[+"..added.."/-"..deleted.."]".." "..f.path end)
 end
 
+function M.select_review_discussion()
+  local r = s.get_review()
+  if r == nil then
+    print("no active review")
+    return
+  end
+
+  r:set_discussions()
+  s.set(r, nil, r:get_discussions(), nil)
+
+  require("reviewer-nvim.pickers").pick(s.get_discussions(), function(selected)
+    print("selected: " .. selected.path)
+     local diff = r:fetch_file_diff(selected.path)
+     vim.cmd("edit " .. selected.path)
+     local bufnr = vim.api.nvim_get_current_buf()
+     vim.api.nvim_win_set_cursor(0, {selected.line, 0})
+     require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+  end, function(d)
+    return d.path..": "..d.comments[1].body end)
+end
+
 -- return a list of reviews for the current repo
 function M.list_reviews()
   local reviewer = helpers.reviewer()
