@@ -22,7 +22,7 @@ function M.apply(bufnr, diff)
     local row = math.max(0, line - 2)
     vim.api.nvim_buf_set_extmark(bufnr, NS, row, 0, {
       sign_text = "▾",
-      sign_hl_group = "DiffDelete",
+      sign_hl_group = "DiffDelete"
     })
   end
 
@@ -33,7 +33,7 @@ function M.apply(bufnr, diff)
     vim.api.nvim_buf_set_extmark(bufnr, NS, change.line - 1, change.col_start, {
       end_col = change.col_end,
       hl_group = "DiffText",
-      priority = 200,
+      priority = 200
     })
   end
 end

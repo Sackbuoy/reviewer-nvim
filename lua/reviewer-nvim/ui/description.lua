@@ -33,7 +33,7 @@ function M.open(review, comments)
 
   for _, c in ipairs(comments) do
     table.insert(lines, c.author .. ":")
-    append(lines, "| "..c.body)
+    append(lines, "| " .. c.body)
     table.insert(lines, "")
   end
 

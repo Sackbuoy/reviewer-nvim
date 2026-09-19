@@ -14,7 +14,7 @@ local function current_file()
   return path
 end
 
-function M.open_discussion_for_current_line()
+function M.open_discussion(file_path, line)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
 
   -- TODO: calculate window size
@@ -29,22 +29,20 @@ function M.open_discussion_for_current_line()
     height = height,
     style = "minimal",
     border = "rounded",
-    zindex = 50,
+    zindex = 50
   }
 
-  local file_path = vim.fn.expand("%:.")
-  local current_line = vim.api.nvim_win_get_cursor(0)[1]
-  local discussions_key = file_path..":"..tostring(current_line)
+  local discussions_key = file_path .. ":" .. tostring(line)
 
   local discussions_map = s.get_discussions_map()
   local discussion = discussions_map[discussions_key]
 
   vim.api.nvim_open_win(buf, true, opts)
 
-  local lines = { }
+  local lines = {}
   for _, c in ipairs(discussion.comments) do
     table.insert(lines, c.author .. ":")
-    table.insert(lines, "| "..c.body)
+    table.insert(lines, "| " .. c.body)
   end
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -76,7 +74,7 @@ function M.open_review_discussion(review, discussion)
   local diff = review:fetch_file_diff(discussion.path)
   vim.cmd("edit " .. discussion.path)
   local bufnr = vim.api.nvim_get_current_buf()
-  vim.api.nvim_win_set_cursor(0, {discussion.line, 0})
+  vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
   require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
 end
 
@@ -96,15 +94,20 @@ function M.select_review_file()
   r:set_changed_files()
   s.set(r, nil, nil, r:get_changed_files())
 
-  require("reviewer-nvim.pickers").pick(s.get_files(), function(selected)
-    print("selected: " .. selected.path)
-    M.open_review_file(r, selected)
-  end, function(f)
-    local added = "0"
-    local deleted = "0"
-    if f.additions ~= nil then added = tostring(f.additions) end
-    if f.deleted ~= nil then deleted = tostring(f.additions) end
-    return "[+"..added.."/-"..deleted.."]".." "..f.path end)
+  require("reviewer-nvim.pickers").pick(
+    s.get_files(),
+    function (selected)
+      print("selected: " .. selected.path)
+      M.open_review_file(r, selected)
+    end,
+    function (f)
+      local added = "0"
+      local deleted = "0"
+      if f.additions ~= nil then added = tostring(f.additions) end
+      if f.deleted ~= nil then deleted = tostring(f.additions) end
+      return "[+" .. added .. "/-" .. deleted .. "]" .. " " .. f.path
+    end
+  )
 end
 
 function M.select_review_discussion()
@@ -117,11 +120,16 @@ function M.select_review_discussion()
   r:set_discussions()
   s.set(r, nil, r:get_discussions(), nil)
 
-  require("reviewer-nvim.pickers").pick(s.get_discussions(), function(selected)
-    print("selected: " .. selected.path)
+  require("reviewer-nvim.pickers").pick(
+    s.get_discussions(),
+    function (selected)
+      print("selected: " .. selected.path)
       M.open_review_discussion(r, selected)
-  end, function(d)
-    return d.path..": "..d.comments[1].body end)
+    end,
+    function (d)
+      return d.path .. ": " .. d.comments[1].body
+    end
+  )
 end
 
 -- return a list of reviews for the current repo
@@ -135,7 +143,7 @@ function M.select_review()
   local reviewer = helpers.reviewer()
   local reviews = reviewer:get_reviews()
 
-  require("reviewer-nvim.pickers").pick(reviews, function(selected)
+  require("reviewer-nvim.pickers").pick(reviews, function (selected)
     selected:set_comments()
     selected:set_discussions()
     selected:set_changed_files()
@@ -144,34 +152,34 @@ function M.select_review()
   end)
 end
 
-function M.open_target_file()
-  with_review_and_file(function(review, path)
+function M.open_file_on_target_branch()
+  with_review_and_file(function (review, path)
     target_file.open(review, path)
   end)
 end
 
 function M.open_target_file_vsplit()
-  with_review_and_file(function(review, path)
+  with_review_and_file(function (review, path)
     target_file.open_vsplit(review, path)
   end)
 end
 
 function M.open_target_file_split()
-  with_review_and_file(function(review, path)
+  with_review_and_file(function (review, path)
     target_file.open_split(review, path)
   end)
 end
 
 function M.open_target_file_tab()
-  with_review_and_file(function(review, path)
+  with_review_and_file(function (review, path)
     target_file.open_tab(review, path)
   end)
 end
 
 function M.cli_test_func()
   for name, value in pairs(reviewer_native) do
-      print("plugin funcs")
-      print("plugin funcs: ", name..": "..type(value))
+    print("plugin funcs")
+    print("plugin funcs: ", name .. ": " .. type(value))
   end
   local reviewer = helpers.reviewer()
   local r = reviewer:get_reviews()[1]

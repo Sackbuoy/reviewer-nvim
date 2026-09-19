@@ -65,6 +65,37 @@
         inherit reviewer-native;
       };
 
+      apps.test = {
+        type = "app";
+        program = "${
+          pkgs.writeShellScript "reviewer-busted" ''
+            export PATH="${pkgs.lib.makeBinPath [
+              pkgs.luajitPackages.busted
+              pkgs.luajitPackages.nlua
+            ]}:$PATH"
+            export LUA_CPATH="${reviewer-native}/lib/?.so;;"
+            exec busted "$@"
+          ''
+        }";
+      };
+
+      checks.default =
+        pkgs.runCommand "reviewer-nvim-tests" {
+          nativeBuildInputs = [
+            pkgs.neovim
+            pkgs.luajitPackages.busted
+            pkgs.luajitPackages.nlua
+          ];
+        } ''
+          export HOME=$(mktemp -d)
+          export LUA_CPATH="${reviewer-native}/lib/?.so;;"
+          cp -r ${self} src
+          chmod -R u+w src
+          cd src
+          busted
+          touch $out
+        '';
+
       apps.default = {
         type = "app";
         program = "${
@@ -84,7 +115,11 @@
         buildInputs = [
           rustToolchain
 
+          pkgs.neovim
+
           pkgs.luajit
+          pkgs.luajitPackages.busted
+          pkgs.luajitPackages.nlua
 
           pkgs.gh
           pkgs.glab
@@ -97,6 +132,7 @@
           echo "  rustc  $(rustc --version)"
           echo "  gh     $(gh --version | head -1)"
           echo "  glab   $(glab --version)"
+          echo "  nvim   $(nvim --version)"
           echo ""
           echo ""
         '';

@@ -3,7 +3,7 @@ local M = {}
 M.defaults = {
   enabled = true,
   picker = "native", -- or telescope or fzf-lua
-  log_level = "info",
+  log_level = "info"
 }
 
 M.options = vim.deepcopy(M.defaults)
