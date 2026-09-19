@@ -1,0 +1,11 @@
+return {
+  _all = {
+    lua = "nlua",                           -- run specs inside nvim
+    lpath = "lua/?.lua;lua/?/init.lua",     -- makes require() find your plugin's modules
+    ROOT = { "tests" },                     -- busted defaults to spec/; omit if you rename the dir
+    pattern = "_spec",
+  },
+  default = {
+    verbose = true,
+  },
+}

@@ -1,0 +1,11 @@
+describe("reviewer-nvim", function()
+  it("runs inside neovim, so vim API is available", function()
+    assert.is_table(vim.api)
+  end)
+
+  it("can be required to include in a neovim config", function()
+    local ok, mod = pcall(require, "reviewer-nvim")
+    assert.is_true(ok, tostring(mod))
+    assert.is_function(mod.cli_test_func)
+  end)
+end)
