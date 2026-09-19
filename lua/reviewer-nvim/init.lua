@@ -14,6 +14,42 @@ local function current_file()
   return path
 end
 
+function M.open_discussion_for_current_line()
+  local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
+
+  -- TODO: calculate window size
+  local width = 40
+  local height = 5
+
+  local opts = {
+    relative = "cursor", -- or "editor", "win"
+    row = 1,
+    col = 0,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    zindex = 50,
+  }
+
+  local file_path = vim.fn.expand("%:.")
+  local current_line = vim.api.nvim_win_get_cursor(0)[1]
+  local discussions_key = file_path..":"..tostring(current_line)
+
+  local discussions_map = s.get_discussions_map()
+  local discussion = discussions_map[discussions_key]
+
+  vim.api.nvim_open_win(buf, true, opts)
+
+  local lines = { }
+  for _, c in ipairs(discussion.comments) do
+    table.insert(lines, c.author .. ":")
+    table.insert(lines, "| "..c.body)
+  end
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+end
+
 local function with_review_and_file(fn)
   local review = s.get_review()
   if not review then
@@ -47,8 +83,6 @@ end
 function M.open_review_description(review)
   print("selected: " .. review.title)
   helpers.git_checkout(review.source_branch)
-  review:set_comments()
-  s.set(review, review:get_comments(), nil, review:get_changed_files())
   desc.open(review, s.get_comments())
 end
 
@@ -102,6 +136,10 @@ function M.select_review()
   local reviews = reviewer:get_reviews()
 
   require("reviewer-nvim.pickers").pick(reviews, function(selected)
+    selected:set_comments()
+    selected:set_discussions()
+    selected:set_changed_files()
+    s.set(selected, selected:get_comments(), selected:get_discussions(), selected:get_changed_files())
     M.open_review_description(selected)
   end)
 end

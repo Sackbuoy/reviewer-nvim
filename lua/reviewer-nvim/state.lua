@@ -19,6 +19,14 @@ function M.get_discussions()
   return M.discussions
 end
 
+function M.get_discussions_map()
+  local discussions_map = {}
+  for _, d in pairs(M.discussions) do
+    discussions_map[d.path..":"..tostring(d.line)] = d
+  end
+  return discussions_map
+end
+
 function M.get_files()
   return M.files
 end

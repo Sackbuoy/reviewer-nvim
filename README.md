@@ -63,11 +63,15 @@ cd lua && ln -sf ../target/debug/libreviewer_native.so libreviewer_native.so
 
 
 To test it as a plugin, make sure to have run the build and placed the symlink
-appropriately, then add this line to your Neovim Config:
+appropriately, then add this to your Neovim Config:
 ```lua
 vim.opt.runtimepath:prepend("/path/to/reviewer-nvim")
-```
+require('reviewer-nvim').setup({
+    enabled = true,
+    picker = "telescope", -- or "fzf-lua" or "native"
+})
 
+```
 then in your repo with the review, set the GIT_REMOTE env var(`export GIT_REMOTE=origin`)
 this is just useful for testing github/gitlab right now, will fix later
 
