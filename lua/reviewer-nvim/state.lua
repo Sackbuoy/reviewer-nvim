@@ -1,34 +1,26 @@
-local M = {}
+local _state = {}
 
-function M.set(review, comments, discussions, files)
-  if review ~= nil then M.review = review end
-  if comments ~= nil then M.comments = comments end
-  if discussions ~= nil then M.discussions = discussions end
-  if files ~= nil then M.files = files end
+function _state.set(review, comments, discussions, files)
+  if review ~= nil then _state.review = review end
+  if comments ~= nil then _state.comments = comments end
+  if discussions ~= nil then _state.discussions = discussions end
+  if files ~= nil then _state.files = files end
 end
 
-function M.get_review()
-  return M.review
+function _state.get_review()
+  return _state.review
 end
 
-function M.get_comments()
-  return M.comments
+function _state.get_comments()
+  return _state.comments
 end
 
-function M.get_discussions()
-  return M.discussions
+function _state.get_discussions()
+  return _state.discussions
 end
 
-function M.get_discussions_map()
-  local discussions_map = {}
-  for _, d in pairs(M.discussions) do
-    discussions_map[d.path .. ":" .. tostring(d.line)] = d
-  end
-  return discussions_map
+function _state.get_files()
+  return _state.files
 end
 
-function M.get_files()
-  return M.files
-end
-
-return M
+return _state

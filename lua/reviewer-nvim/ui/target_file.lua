@@ -8,8 +8,13 @@ local function get_or_create_buf(review, file_path)
   local name = buf_name(file_path)
 
   local existing = vim.fn.bufnr(name)
-  if existing ~= -1 then
+  if existing ~= -1 and vim.api.nvim_buf_is_loaded(existing) then
     return existing
+  end
+
+  -- Buffer exists by name but was unloaded/deleted (e.g. via bd) — wipe it so the name is free
+  if existing ~= -1 then
+    vim.api.nvim_buf_delete(existing, { force = true })
   end
 
   local content, err = review:fetch_target_file_content(file_path)

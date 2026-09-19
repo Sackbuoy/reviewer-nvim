@@ -19,9 +19,9 @@ end, {}
 )
 
 vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussion", function ()
-  local file_path = vim.fn.expand("%:.")
+  local file = vim.fn.expand("%:.")
   local line = vim.api.nvim_win_get_cursor(0)[1]
-  require("reviewer-nvim").open_discussion(file_path, line)
+  require("reviewer-nvim").open_discussion(line)
 end, {}
 )
 

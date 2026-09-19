@@ -41,6 +41,8 @@ pub struct Review {
     pub discussions: Vec<Discussion>,
     #[serde(skip)]
     pub changed_files: Vec<File>,
+    #[serde(skip)]
+    pub discussions_map: HashMap<String, Discussion>,
 }
 
 impl Review {
@@ -291,6 +293,11 @@ impl Review {
 
     pub fn set_discussions(&mut self) -> Result<(), String> {
         self.discussions = self.fetch_discussions()?;
+        self.discussions_map = self.discussions
+        .iter()
+        .cloned()
+        .map(|d| (format!("{}:{}", d.path, d.line), d))
+        .collect();
         Ok(())
     }
 
@@ -305,6 +312,10 @@ impl Review {
 
     pub fn get_discussions(&self) -> &Vec<Discussion> {
         &self.discussions
+    }
+
+    pub fn get_discussions_map(&self) -> &HashMap<String, Discussion> {
+        &self.discussions_map
     }
 
     pub fn get_changed_files(&self) -> &Vec<File> {
@@ -367,6 +378,7 @@ impl LuaUserData for Review {
 
         methods.add_method("get_comments", |_, this, ()| Ok(this.comments.clone()));
         methods.add_method("get_discussions", |_, this, ()| Ok(this.discussions.clone()));
+        methods.add_method("get_discussions_map", |_, this, ()| Ok(this.discussions_map.clone()));
         methods.add_method("get_changed_files", |_, this, ()| Ok(this.changed_files.clone()));
         methods.add_method("fetch_file_diff", |_, this, file_path: String| {
             this.fetch_file_diff(&file_path).map_err(LuaError::RuntimeError)

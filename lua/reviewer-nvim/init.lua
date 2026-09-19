@@ -4,9 +4,11 @@ local reviewer_native = require('libreviewer_native')
 local s = require("reviewer-nvim.state")
 local desc = require("reviewer-nvim.ui.description")
 local target_file = require("reviewer-nvim.ui.target_file")
+local highlights = require("reviewer-nvim.ui.highlights")
+local config = require("reviewer-nvim.config")
 
 local function current_file()
-  local path = vim.api.nvim_buf_get_name(0)
+  local path = vim.fn.expand("%:.")
   if path == "" or vim.startswith(path, "reviewer://") then
     vim.notify("reviewer: current buffer is not a file", vim.log.levels.WARN)
     return nil
@@ -14,7 +16,22 @@ local function current_file()
   return path
 end
 
-function M.open_discussion(file_path, line)
+local function with_review_and_file(fn)
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local path = current_file()
+  if path then fn(review, path) end
+end
+local helpers = require("reviewer-nvim.helpers")
+
+function M.setup(opts)
+  config.setup(opts)
+end
+
+local function open_discussion_impl(review, file, line)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
 
   -- TODO: calculate window size
@@ -32,10 +49,12 @@ function M.open_discussion(file_path, line)
     zindex = 50
   }
 
-  local discussions_key = file_path .. ":" .. tostring(line)
-
-  local discussions_map = s.get_discussions_map()
-  local discussion = discussions_map[discussions_key]
+  local discussions_map = review:get_discussions_map()
+  local discussion = discussions_map[file .. ":" .. tostring(line)]
+  if discussion == nil then
+    vim.notify("reviewer: no discussion found for " .. file .. ":" .. tostring(line), vim.log.levels.WARN)
+    return
+  end
 
   vim.api.nvim_open_win(buf, true, opts)
 
@@ -48,26 +67,17 @@ function M.open_discussion(file_path, line)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 end
 
-local function with_review_and_file(fn)
-  local review = s.get_review()
-  if not review then
-    vim.notify("reviewer: no active review", vim.log.levels.WARN)
-    return
-  end
-  local path = current_file()
-  if path then fn(review, path) end
-end
-local helpers = require("reviewer-nvim.helpers")
-
-function M.setup(opts)
-  require("reviewer-nvim.config").setup(opts)
+function M.open_discussion(line)
+  with_review_and_file(function (review, file)
+    open_discussion_impl(review, file, line)
+  end)
 end
 
 function M.open_review_file(review, file)
   local diff = review:fetch_file_diff(file.path)
   vim.cmd("edit " .. file.path)
   local bufnr = vim.api.nvim_get_current_buf()
-  require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+  highlights.apply(bufnr, diff)
 end
 
 function M.open_review_discussion(review, discussion)
@@ -75,7 +85,7 @@ function M.open_review_discussion(review, discussion)
   vim.cmd("edit " .. discussion.path)
   local bufnr = vim.api.nvim_get_current_buf()
   vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
-  require("reviewer-nvim.ui.highlights").apply(bufnr, diff)
+  highlights.apply(bufnr, diff)
 end
 
 function M.open_review_description(review)
@@ -91,9 +101,6 @@ function M.select_review_file()
     return
   end
 
-  r:set_changed_files()
-  s.set(r, nil, nil, r:get_changed_files())
-
   require("reviewer-nvim.pickers").pick(
     s.get_files(),
     function (selected)
@@ -104,7 +111,7 @@ function M.select_review_file()
       local added = "0"
       local deleted = "0"
       if f.additions ~= nil then added = tostring(f.additions) end
-      if f.deleted ~= nil then deleted = tostring(f.additions) end
+      if f.deleted ~= nil then deleted = tostring(f.deletions) end
       return "[+" .. added .. "/-" .. deleted .. "]" .. " " .. f.path
     end
   )
@@ -138,16 +145,21 @@ function M.list_reviews()
   return reviewer:get_reviews()
 end
 
+-- HERE: modularizing
+function M.load_review(review)
+  review:set_comments()
+  review:set_discussions()
+  review:set_changed_files()
+  s.set(review, review:get_comments(), review:get_discussions(), review:get_changed_files())
+end
+
 -- Open configured picker to select a review
 function M.select_review()
   local reviewer = helpers.reviewer()
   local reviews = reviewer:get_reviews()
 
   require("reviewer-nvim.pickers").pick(reviews, function (selected)
-    selected:set_comments()
-    selected:set_discussions()
-    selected:set_changed_files()
-    s.set(selected, selected:get_comments(), selected:get_discussions(), selected:get_changed_files())
+    M.load_review(selected)
     M.open_review_description(selected)
   end)
 end
@@ -176,23 +188,25 @@ function M.open_target_file_tab()
   end)
 end
 
-function M.cli_test_func()
-  for name, value in pairs(reviewer_native) do
-    print("plugin funcs")
-    print("plugin funcs: ", name .. ": " .. type(value))
-  end
-  local reviewer = helpers.reviewer()
-  local r = reviewer:get_reviews()[1]
-  s.set(r, r.comments, r.discussions, r.files)
+if config.options.debug == true then
+  function M.cli_test_func()
+    for name, value in pairs(reviewer_native) do
+      print("plugin funcs")
+      print("plugin funcs: ", name .. ": " .. type(value))
+    end
+    local reviewer = helpers.reviewer()
+    local r = reviewer:get_reviews()[1]
+    s.set(r, r.comments, r.discussions, r.files)
 
-  print(r.title)
-  print(r.description)
-  print(r.comments)
-  print(r.discussions)
-  print("======================")
-  r:set_changed_files()
-  for _, f in pairs(r:get_changed_files()) do
-    print(f.path)
+    print(r.title)
+    print(r.description)
+    print(r.comments)
+    print(r.discussions)
+    print("======================")
+    r:set_changed_files()
+    for _, f in pairs(r:get_changed_files()) do
+      print(f.path)
+    end
   end
 end
 
