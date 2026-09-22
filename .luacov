@@ -1,0 +1,10 @@
+-- LuaCov configuration
+-- Only report coverage for the plugin source; ignore test files,
+-- busted internals, and anything loaded from the nix store.
+return {
+  statsfile  = "luacov.stats.out",
+  reportfile = "luacov.report.out",
+  include = {
+    "lua/reviewer%-nvim",  -- all plugin source modules
+  },
+}
