@@ -5,6 +5,7 @@ local s = require("reviewer-nvim.state")
 local desc = require("reviewer-nvim.ui.description")
 local target_file = require("reviewer-nvim.ui.target_file")
 local highlights = require("reviewer-nvim.ui.highlights")
+local indicators = require("reviewer-nvim.ui.indicators")
 local config = require("reviewer-nvim.config")
 
 local function current_file()
@@ -78,6 +79,7 @@ function M.open_review_file(review, file)
   vim.cmd("edit " .. file.path)
   local bufnr = vim.api.nvim_get_current_buf()
   highlights.apply(bufnr, diff)
+  indicators.apply(bufnr, s.get_discussions() or {}, file.path)
 end
 
 function M.open_review_discussion(review, discussion)
@@ -86,6 +88,7 @@ function M.open_review_discussion(review, discussion)
   local bufnr = vim.api.nvim_get_current_buf()
   vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
   highlights.apply(bufnr, diff)
+  indicators.apply(bufnr, s.get_discussions() or {}, discussion.path)
 end
 
 function M.open_review_description(review)
