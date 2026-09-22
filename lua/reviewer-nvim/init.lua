@@ -33,18 +33,26 @@ function M.setup(opts)
   config.setup(opts)
 end
 
-local function open_discussion_impl(review, file, line)
-  local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
-
+-- Resolve a discussion to its raw display lines, or notify + return nil.
+local function find_discussion_lines(review, file, line)
   local discussions_map = review:get_discussions_map()
   local discussion = discussions_map[file .. ":" .. tostring(line)]
   if discussion == nil then
-    vim.notify("reviewer: no discussion found for " .. file .. ":" .. tostring(line), vim.log.levels.WARN)
-    return
+    vim.notify(
+      "reviewer: no discussion found for " .. file .. ":" .. tostring(line),
+      vim.log.levels.WARN
+    )
+    return nil
   end
+  return popup.discussion_lines(discussion)
+end
 
+local function open_discussion_impl(review, file, line)
+  local raw_lines = find_discussion_lines(review, file, line)
+  if not raw_lines then return end
+
+  local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
   local popup_cfg = config.options.popup
-  local raw_lines = popup.discussion_lines(discussion)
   local display_lines, width, height = popup.compute_size(raw_lines, popup_cfg)
 
   local win_opts = {
@@ -80,6 +88,30 @@ end
 function M.open_discussion(line)
   with_review_and_file(function (review, file)
     open_discussion_impl(review, file, line)
+  end)
+end
+
+local function open_discussion_in_split(review, file, line, split_cmd)
+  local raw_lines = find_discussion_lines(review, file, line)
+  if not raw_lines then return end
+
+  local display_lines = popup.compute_size(raw_lines, config.options.popup)
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
+  vim.bo[buf].modifiable = false
+  vim.cmd(split_cmd)
+  vim.api.nvim_win_set_buf(0, buf)
+end
+
+function M.open_discussion_split(line)
+  with_review_and_file(function (review, file)
+    open_discussion_in_split(review, file, line, "split")
+  end)
+end
+
+function M.open_discussion_vsplit(line)
+  with_review_and_file(function (review, file)
+    open_discussion_in_split(review, file, line, "vsplit")
   end)
 end
 

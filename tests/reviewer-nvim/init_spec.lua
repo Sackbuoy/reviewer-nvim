@@ -37,6 +37,10 @@ describe("reviewer-nvim", function()
     assert.is_function(mod.open_target_file_split)
     assert.is_function(mod.open_target_file_tab)
 
+    -- Discussion openers
+    assert.is_function(mod.open_discussion_split)
+    assert.is_function(mod.open_discussion_vsplit)
+
     -- setup
     assert.is_function(mod.setup)
 

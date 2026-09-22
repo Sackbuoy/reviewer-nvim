@@ -1,6 +1,3 @@
--- TODO: commands to add
--- ReviewShowCurrentLineDiscussionSplit
--- ReviewShowCurrentLineDiscussionVsplit
 vim.api.nvim_create_user_command("ReviewSelect", function ()
   require("reviewer-nvim").select_review()
 end, {}
@@ -25,6 +22,18 @@ vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussion", function ()
   local file = vim.fn.expand("%:.")
   local line = vim.api.nvim_win_get_cursor(0)[1]
   require("reviewer-nvim").open_discussion(line)
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussionSplit", function ()
+  local line = vim.api.nvim_win_get_cursor(0)[1]
+  require("reviewer-nvim").open_discussion_split(line)
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussionVsplit", function ()
+  local line = vim.api.nvim_win_get_cursor(0)[1]
+  require("reviewer-nvim").open_discussion_vsplit(line)
 end, {}
 )
 
