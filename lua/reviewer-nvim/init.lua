@@ -7,6 +7,7 @@ local target_file = require("reviewer-nvim.ui.target_file")
 local highlights = require("reviewer-nvim.ui.highlights")
 local indicators = require("reviewer-nvim.ui.indicators")
 local config = require("reviewer-nvim.config")
+local popup = require("reviewer-nvim.ui.popup")
 
 local function current_file()
   local path = vim.fn.expand("%:.")
@@ -32,56 +33,7 @@ function M.setup(opts)
   config.setup(opts)
 end
 
--- Build the display lines for a discussion (shared between sizing and rendering)
-local function discussion_lines(discussion)
-  local lines = {}
-  for _, c in ipairs(discussion.comments) do
-    table.insert(lines, c.author .. ":")
-    table.insert(lines, "| " .. c.body)
-  end
-  return lines
-end
 
--- Wrap a single line at `width` columns, returning a list of sub-lines
-local function wrap_line(line, width)
-  if #line <= width then return { line } end
-  local result = {}
-  local i = 1
-  while i <= #line do
-    table.insert(result, line:sub(i, i + width - 1))
-    i = i + width
-  end
-  return result
-end
-
--- Given raw lines and config, return the wrapped lines + (width, height) for the window.
--- When wrap=false the window is just wide enough for the longest line (capped at max_width).
-local function compute_size(raw_lines, popup_cfg)
-  local max_w  = popup_cfg.max_width
-  local max_h  = popup_cfg.max_height
-  local do_wrap = popup_cfg.wrap
-
-  -- Natural width = longest raw line, capped at max_width
-  local natural_w = 1
-  for _, l in ipairs(raw_lines) do
-    if #l > natural_w then natural_w = #l end
-  end
-  local width = math.min(natural_w, max_w)
-
-  local display_lines = {}
-  for _, l in ipairs(raw_lines) do
-    if do_wrap and #l > width then
-      for _, sub in ipairs(wrap_line(l, width)) do
-        table.insert(display_lines, sub)
-      end
-    else
-      table.insert(display_lines, l)
-    end
-  end
-
-  local height = math.min(#display_lines, max_h)
-  return display_lines, width, height
-end
 
 local function open_discussion_impl(review, file, line)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
@@ -94,8 +46,8 @@ local function open_discussion_impl(review, file, line)
   end
 
   local popup_cfg = config.options.popup
-  local raw_lines = discussion_lines(discussion)
-  local display_lines, width, height = compute_size(raw_lines, popup_cfg)
+  local raw_lines = popup.discussion_lines(discussion)
+  local display_lines, width, height = popup.compute_size(raw_lines, popup_cfg)
 
   local win_opts = {
     relative = "cursor",
