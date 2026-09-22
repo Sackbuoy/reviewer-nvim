@@ -33,8 +33,6 @@ function M.setup(opts)
   config.setup(opts)
 end
 
-
-
 local function open_discussion_impl(review, file, line)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
 
@@ -57,7 +55,7 @@ local function open_discussion_impl(review, file, line)
     height = height,
     style = "minimal",
     border = "rounded",
-    zindex = 50,
+    zindex = 50
   }
 
   local win = vim.api.nvim_open_win(buf, true, win_opts)
@@ -71,11 +69,11 @@ local function open_discussion_impl(review, file, line)
   vim.api.nvim_create_autocmd("WinLeave", {
     buffer = buf,
     once = true,
-    callback = function()
+    callback = function ()
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_win_close(win, true)
       end
-    end,
+    end
   })
 end
 
@@ -162,7 +160,6 @@ end
 -- Navigation cursors; reset whenever a new review is loaded
 local nav = { file = 0, discussion = 0 }
 
--- HERE: modularizing
 function M.load_review(review)
   review:set_comments()
   review:set_discussions()
@@ -202,10 +199,18 @@ local function nav_discussion(delta)
   M.open_review_discussion(r, discussions[nav.discussion])
 end
 
-function M.next_file()       nav_file(1)        end
-function M.prev_file()       nav_file(-1)       end
-function M.next_discussion() nav_discussion(1)  end
-function M.prev_discussion() nav_discussion(-1) end
+function M.next_file()
+  nav_file(1)
+end
+function M.prev_file()
+  nav_file(-1)
+end
+function M.next_discussion()
+  nav_discussion(1)
+end
+function M.prev_discussion()
+  nav_discussion(-1)
+end
 
 -- Open configured picker to select a review
 function M.select_review()
