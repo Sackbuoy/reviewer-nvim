@@ -4,8 +4,8 @@ within neovim
 
 # Prerequisites:
 - nvim 0.10+
-- gh CLI (if using GitLab)
-- glab CLI (if using GitHub)
+- [gh](https://cli.github.com/) >= 2.0.0 (if using GitHub)
+- [glab](https://gitlab.com/gitlab-org/cli) >= 1.25.0 (if using GitLab)
 
 ## Design
 The backend logic is all in Rust, being called directly from lua bindings using
