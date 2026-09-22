@@ -6,9 +6,13 @@ M.defaults = {
   log_level = "info",
   popup = {
     max_width  = 80,  -- max columns before wrapping
-    max_height = 20,  -- max rows before the window is capped
-    wrap       = true -- wrap long comment lines
+    max_height = 20, -- max rows before the window is capped
+    wrap       = true      -- wrap long comment lines
   }
+  -- TODO: configuration values
+  -- diff colors/highlights
+  -- discussion line indicators
+  -- popup window colors
 }
 
 M.options = vim.deepcopy(M.defaults)

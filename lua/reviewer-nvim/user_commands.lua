@@ -1,3 +1,6 @@
+-- TODO: commands to add
+-- ReviewShowCurrentLineDiscussionSplit
+-- ReviewShowCurrentLineDiscussionVsplit
 vim.api.nvim_create_user_command("ReviewSelect", function ()
   require("reviewer-nvim").select_review()
 end, {}
