@@ -64,6 +64,75 @@ describe("reviewer-nvim.ui.popup", function ()
       assert.are.equal("x-user_42:", lines[1])
       assert.are.equal("| looks good 👍", lines[2])
     end)
+
+    -- multiline body edge-cases (bug fix: each line of the body should get
+    -- its own '| ...' entry rather than being jammed into one string)
+
+    it("splits a body containing a single newline into two '| ...' lines", function ()
+      local discussion = {
+        comments = { { author = "alice", body = "line one\nline two" } },
+      }
+      local lines = popup.discussion_lines(discussion)
+      -- expect: "alice:", "| line one", "| line two"
+      assert.are.equal(3, #lines)
+      assert.are.equal("alice:",    lines[1])
+      assert.are.equal("| line one", lines[2])
+      assert.are.equal("| line two", lines[3])
+    end)
+
+    it("splits a body with multiple newlines into one '| ...' line per part", function ()
+      local discussion = {
+        comments = { { author = "bob", body = "a\nb\nc" } },
+      }
+      local lines = popup.discussion_lines(discussion)
+      -- expect: "bob:", "| a", "| b", "| c"
+      assert.are.equal(4, #lines)
+      assert.are.equal("bob:", lines[1])
+      assert.are.equal("| a",  lines[2])
+      assert.are.equal("| b",  lines[3])
+      assert.are.equal("| c",  lines[4])
+    end)
+
+    it("a trailing newline in the body produces an extra empty '| ' line", function ()
+      local discussion = {
+        comments = { { author = "carol", body = "hello\n" } },
+      }
+      local lines = popup.discussion_lines(discussion)
+      -- body "hello\n" → parts: "hello", ""
+      assert.are.equal(3, #lines)
+      assert.are.equal("carol:",  lines[1])
+      assert.are.equal("| hello", lines[2])
+      assert.are.equal("| ",      lines[3])
+    end)
+
+    it("a body that is only a newline produces two empty '| ' lines", function ()
+      local discussion = {
+        comments = { { author = "dave", body = "\n" } },
+      }
+      local lines = popup.discussion_lines(discussion)
+      -- body "\n" → parts: "", ""
+      assert.are.equal(3, #lines)
+      assert.are.equal("dave:", lines[1])
+      assert.are.equal("| ",    lines[2])
+      assert.are.equal("| ",    lines[3])
+    end)
+
+    it("correctly interleaves multiline and single-line comments", function ()
+      local discussion = {
+        comments = {
+          { author = "alice", body = "first\nsecond" },
+          { author = "bob",   body = "only"          },
+        },
+      }
+      local lines = popup.discussion_lines(discussion)
+      -- alice: | first | second  bob: | only
+      assert.are.equal(5, #lines)
+      assert.are.equal("alice:",   lines[1])
+      assert.are.equal("| first",  lines[2])
+      assert.are.equal("| second", lines[3])
+      assert.are.equal("bob:",     lines[4])
+      assert.are.equal("| only",   lines[5])
+    end)
   end)
 
   -- -----------------------------------------------------------------------

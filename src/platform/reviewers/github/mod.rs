@@ -3,7 +3,7 @@ mod discussion;
 mod file;
 
 use super::reviewer::Reviewer;
-use crate::platform::{Review};
+use crate::platform::Review;
 use crate::platform::review::Platform;
 use crate::platform::util;
 
@@ -35,14 +35,22 @@ impl GithubReviewer {
 impl Reviewer for GithubReviewer {
     fn set_reviews(&mut self) -> Result<(), String> {
         let args = [
-            "pr", "list",
-            "--json", "url",
-            "--json", "number",
-            "--json", "state",
-            "--json", "title",
-            "--json", "body",
-            "--json", "headRefName",
-            "--json", "baseRefName",
+            "pr",
+            "list",
+            "--json",
+            "url",
+            "--json",
+            "number",
+            "--json",
+            "state",
+            "--json",
+            "title",
+            "--json",
+            "body",
+            "--json",
+            "headRefName",
+            "--json",
+            "baseRefName",
         ];
 
         let stdout: String;
@@ -53,7 +61,9 @@ impl Reviewer for GithubReviewer {
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,
-            Err(err) => return Err(format!("failed to unpack review list json: {}", err)),
+            Err(err) => {
+                return Err(format!("failed to unpack review list json: {}", err));
+            }
         };
 
         for review in &mut self.reviews {
@@ -75,5 +85,4 @@ impl Reviewer for GithubReviewer {
     fn get_review_by_id(&self, id: i32) -> Option<&Review> {
         self.reviews.iter().find(|r| r.review_id == id)
     }
-
 }

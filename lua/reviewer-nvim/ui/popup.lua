@@ -5,7 +5,9 @@ function M.discussion_lines(discussion)
   local lines = {}
   for _, c in ipairs(discussion.comments) do
     table.insert(lines, c.author .. ":")
-    table.insert(lines, "| " .. c.body)
+    for part in (c.body .. "\n"):gmatch("([^\n]*)\n") do
+      table.insert(lines, "| " .. part)
+    end
   end
   return lines
 end

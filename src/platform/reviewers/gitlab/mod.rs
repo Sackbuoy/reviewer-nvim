@@ -36,17 +36,22 @@ impl GitlabReviewer {
 impl Reviewer for GitlabReviewer {
     fn set_reviews(&mut self) -> Result<(), String> {
         let args = [
-            "mr", "list",
-            "-F", "json",
-            "--jq", ".[] | [{title, iid, web_url, state, description, source_branch, target_branch}]",
+            "mr",
+            "list",
+            "-F",
+            "json",
+            "--jq",
+            "[.[] | {title, iid, web_url, state, description, source_branch, target_branch}]",
         ];
 
         let stdout = util::execute_bin(&self.bin, &args)
-            .map_err(|e| format!("failed to execute comments command: {}", e))?;
+            .map_err(|e| format!("failed to execute reviews command: {}", e))?;
 
         match serde_json::from_str(&stdout) {
             Ok(val) => self.reviews = val,
-            Err(err) => return Err(format!("failed to unpack json reviews list: {}", err)),
+            Err(err) => {
+                return Err(format!("failed to unpack json reviews list: {}", err));
+            }
         };
 
         for review in &mut self.reviews {
@@ -68,5 +73,4 @@ impl Reviewer for GitlabReviewer {
     fn get_review_by_id(&self, id: i32) -> Option<&Review> {
         self.reviews.iter().find(|r| r.review_id == id)
     }
-
 }
