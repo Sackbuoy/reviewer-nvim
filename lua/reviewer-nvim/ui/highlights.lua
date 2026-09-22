@@ -38,6 +38,27 @@ function M.apply(bufnr, diff)
   end
 end
 
+-- Apply target-branch (base file) highlights to a buffer.
+--
+-- diff.deleted_lines      – purely deleted lines: full-line DiffDelete (red)
+-- diff.old_changed_ranges – modified lines: inline DiffText (yellow) over the
+--                           byte range that changed, using old-file coordinates
+function M.apply_target(bufnr, diff)
+  vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
+
+  for _, line in ipairs(diff.deleted_lines) do
+    vim.api.nvim_buf_add_highlight(bufnr, NS, "DiffDelete", line - 1, 0, -1)
+  end
+
+  for _, change in ipairs(diff.old_changed_ranges) do
+    vim.api.nvim_buf_set_extmark(bufnr, NS, change.line - 1, change.col_start, {
+      end_col  = change.col_end,
+      hl_group = "DiffText",
+      priority = 200
+    })
+  end
+end
+
 function M.clear(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 end

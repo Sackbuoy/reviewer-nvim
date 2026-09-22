@@ -10,7 +10,17 @@ describe("reviewer-nvim.ui.highlights", function ()
 
   -- Convenience: a diff with nothing in it
   local function empty_diff()
-    return { added_lines = {}, deleted_at = {}, changed_ranges = {} }
+    return { added_lines = {}, deleted_at = {}, changed_ranges = {}, deleted_lines = {} }
+  end
+
+  local function target_diff(deleted_lines, old_changed_ranges)
+    return {
+      added_lines       = {},
+      deleted_at        = {},
+      changed_ranges    = {},
+      deleted_lines     = deleted_lines     or {},
+      old_changed_ranges = old_changed_ranges or {},
+    }
   end
 
   before_each(function ()
@@ -219,6 +229,121 @@ describe("reviewer-nvim.ui.highlights", function ()
       hl.apply(bufnr, diff)
       hl.apply(bufnr, diff)
       assert.are.equal(1, #get_marks())
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
+  -- apply_target()
+  -- -----------------------------------------------------------------------
+
+  describe("apply_target()", function ()
+    it("exports apply_target() as a function", function ()
+      assert.is_function(hl.apply_target)
+    end)
+
+    it("does not error when deleted_lines is empty", function ()
+      assert.has_no_error(function ()
+        hl.apply_target(bufnr, target_diff({}))
+      end)
+    end)
+
+    it("leaves no extmarks when deleted_lines is empty", function ()
+      hl.apply_target(bufnr, target_diff({}))
+      assert.are.equal(0, #get_marks())
+    end)
+
+    it("adds a DiffDelete highlight for each line in diff.deleted_lines", function ()
+      hl.apply_target(bufnr, target_diff({1, 2, 3}))
+      assert.are.equal(3, #get_marks())
+    end)
+
+    it("uses the DiffDelete highlight group", function ()
+      hl.apply_target(bufnr, target_diff({1}))
+      assert.are.equal("DiffDelete", get_marks()[1][4].hl_group)
+    end)
+
+    it("uses 0-indexed rows (deleted line 1 → row 0)", function ()
+      hl.apply_target(bufnr, target_diff({1}))
+      assert.are.equal(0, get_marks()[1][2])
+    end)
+
+    it("handles multiple deleted lines on the correct rows", function ()
+      hl.apply_target(bufnr, target_diff({1, 3, 5}))
+      local marks = get_marks()
+      assert.are.equal(3, #marks)
+      assert.are.equal(0, marks[1][2])
+      assert.are.equal(2, marks[2][2])
+      assert.are.equal(4, marks[3][2])
+    end)
+
+    it("clears previous decorations before re-applying", function ()
+      hl.apply_target(bufnr, target_diff({1, 2, 3}))
+      hl.apply_target(bufnr, target_diff({}))
+      assert.are.equal(0, #get_marks())
+    end)
+
+    it("does not accumulate duplicates on successive calls with the same diff", function ()
+      local diff = target_diff({1})
+      hl.apply_target(bufnr, diff)
+      hl.apply_target(bufnr, diff)
+      assert.are.equal(1, #get_marks())
+    end)
+
+    it("apply() and apply_target() operate on the same namespace (clear() removes both)", function ()
+      hl.apply(bufnr, { added_lines = {1}, deleted_at = {}, changed_ranges = {}, deleted_lines = {}, old_changed_ranges = {} })
+      hl.apply_target(bufnr, target_diff({2}))
+      -- apply_target clears the namespace first, so only the target mark remains
+      assert.are.equal(1, #get_marks())
+      assert.are.equal("DiffDelete", get_marks()[1][4].hl_group)
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
+  -- apply_target() – old_changed_ranges
+  -- -----------------------------------------------------------------------
+
+  describe("apply_target() old_changed_ranges", function ()
+    it("adds an inline extmark for each entry in diff.old_changed_ranges", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 0, col_end = 3 } }))
+      assert.are.equal(1, #get_marks())
+    end)
+
+    it("uses the DiffText hl_group", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 0, col_end = 3 } }))
+      assert.are.equal("DiffText", get_marks()[1][4].hl_group)
+    end)
+
+    it("extmark starts at change.col_start", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 2, col_end = 5 } }))
+      assert.are.equal(2, get_marks()[1][3])
+    end)
+
+    it("extmark ends at change.col_end", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 2, col_end = 5 } }))
+      assert.are.equal(5, get_marks()[1][4].end_col)
+    end)
+
+    it("uses 0-indexed rows (old change line 1 → row 0)", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 0, col_end = 3 } }))
+      assert.are.equal(0, get_marks()[1][2])
+    end)
+
+    it("sets priority to 200", function ()
+      hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 0, col_end = 3 } }))
+      assert.are.equal(200, get_marks()[1][4].priority)
+    end)
+
+    it("deleted_lines and old_changed_ranges are applied together", function ()
+      -- line 1: pure deletion (full-line DiffDelete)
+      -- line 3: modification (inline DiffText)
+      hl.apply_target(bufnr, target_diff({1}, { { line = 3, col_start = 0, col_end = 4 } }))
+      assert.are.equal(2, #get_marks())
+      local groups = {}
+      for _, m in ipairs(get_marks()) do
+        groups[m[4].hl_group] = true
+      end
+      assert.is_true(groups["DiffDelete"])
+      assert.is_true(groups["DiffText"])
     end)
   end)
 

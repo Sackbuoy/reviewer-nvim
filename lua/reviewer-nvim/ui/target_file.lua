@@ -1,5 +1,7 @@
 local M = {}
 
+local highlights = require("reviewer-nvim.ui.highlights")
+
 local function buf_name(file_path)
   return "reviewer://target/" .. file_path
 end
@@ -44,28 +46,30 @@ local function open_buf(buf, open_cmd)
   vim.api.nvim_win_set_buf(0, buf)
 end
 
--- Open the target-branch version of file_path in the current window
+-- Shared implementation: create/reuse the target buffer, apply diff highlights,
+-- then open it with the given window command (nil = current window).
+local function open_with_diff(review, file_path, open_cmd)
+  local buf = get_or_create_buf(review, file_path)
+  if not buf then return end
+  local diff = review:fetch_file_diff(file_path)
+  highlights.apply_target(buf, diff)
+  open_buf(buf, open_cmd)
+end
+
 function M.open(review, file_path)
-  local buf = get_or_create_buf(review, file_path)
-  if buf then open_buf(buf) end
+  open_with_diff(review, file_path, nil)
 end
 
--- Open in a vertical split
 function M.open_vsplit(review, file_path)
-  local buf = get_or_create_buf(review, file_path)
-  if buf then open_buf(buf, "vsplit") end
+  open_with_diff(review, file_path, "vsplit")
 end
 
--- Open in a horizontal split
 function M.open_split(review, file_path)
-  local buf = get_or_create_buf(review, file_path)
-  if buf then open_buf(buf, "split") end
+  open_with_diff(review, file_path, "split")
 end
 
--- Open in a new tab
 function M.open_tab(review, file_path)
-  local buf = get_or_create_buf(review, file_path)
-  if buf then open_buf(buf, "tabnew") end
+  open_with_diff(review, file_path, "tabnew")
 end
 
 return M

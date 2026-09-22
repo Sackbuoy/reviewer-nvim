@@ -1,7 +1,8 @@
 use mlua::prelude::*;
 
 /// A character-level change within a single line.
-/// `col_start` and `col_end` are 0-based byte offsets into the new file's line.
+/// `col_start` and `col_end` are 0-based byte offsets.
+/// Used for both new-file (source) and old-file (target) inline highlights.
 #[derive(Debug, Clone)]
 pub struct InlineChange {
     pub line: i32,
@@ -21,13 +22,22 @@ impl IntoLua for InlineChange {
 
 #[derive(Debug, Clone, Default)]
 pub struct FileDiff {
-    /// 1-based line numbers that are pure additions (full-line green highlight).
+    // ── source-file (new) fields ────────────────────────────────────────────
+    /// 1-based line numbers that are pure additions (full-line DiffAdd).
     pub added_lines: Vec<i32>,
     /// 1-based line numbers in the new file where a pure deletion block begins
-    /// (gitsigns-style indicator, no corresponding added line).
+    /// (gitsigns-style ▾ indicator, no corresponding added line).
     pub deleted_at: Vec<i32>,
-    /// Lines that were modified: only the changed byte range is highlighted.
+    /// Modified lines: the minimal changed byte range in the NEW file's line.
     pub changed_ranges: Vec<InlineChange>,
+
+    // ── target-file (old) fields ────────────────────────────────────────────
+    /// 1-based line numbers in the OLD file that were purely deleted
+    /// (no matching addition). Rendered as full-line DiffDelete on the target.
+    pub deleted_lines: Vec<i32>,
+    /// Modified lines: the minimal changed byte range in the OLD file's line.
+    /// Rendered as inline DiffText on the target.
+    pub old_changed_ranges: Vec<InlineChange>,
 }
 
 impl IntoLua for FileDiff {
@@ -49,19 +59,35 @@ impl IntoLua for FileDiff {
             changed.set(i + 1, change)?;
         }
 
+        let deleted_lines = lua.create_table()?;
+        for (i, line) in self.deleted_lines.iter().enumerate() {
+            deleted_lines.set(i + 1, *line)?;
+        }
+
+        let old_changed = lua.create_table()?;
+        for (i, change) in self.old_changed_ranges.into_iter().enumerate() {
+            old_changed.set(i + 1, change)?;
+        }
+
         tbl.set("added_lines", added)?;
         tbl.set("deleted_at", deleted)?;
         tbl.set("changed_ranges", changed)?;
+        tbl.set("deleted_lines", deleted_lines)?;
+        tbl.set("old_changed_ranges", old_changed)?;
         Ok(LuaValue::Table(tbl))
     }
 }
 
 /// Parse a unified diff string into a FileDiff.
 ///
-/// Consecutive `-`/`+` line pairs are treated as modifications and produce an
-/// `InlineChange` covering only the bytes that differ.  Unmatched `-` lines
-/// produce a deletion indicator; unmatched `+` lines produce a full-line
-/// addition highlight.
+/// Source file (new):
+///   - `added_lines`    — pure additions
+///   - `deleted_at`     — deletion indicators
+///   - `changed_ranges` — modified lines, byte range in the new line
+///
+/// Target file (old):
+///   - `deleted_lines`      — purely deleted lines (unmatched `-`)
+///   - `old_changed_ranges` — modified lines, byte range in the old line
 ///
 /// NOTE: assumes standard git unified diff order (all `-` before all `+`
 /// within a change group).
@@ -69,61 +95,72 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
     let mut result = FileDiff::default();
 
     let mut new_line: i32 = 0;
+    let mut old_line: i32 = 0;
 
-    // Pending block buffers — flushed on every context line or hunk header.
     let mut del_contents: Vec<String> = Vec::new();
-    let mut del_indicator_line: i32 = 0; // new_line when the first `-` was seen
-    let mut adds: Vec<(i32, String)> = Vec::new(); // (new_file_line, content)
+    let mut del_old_lines: Vec<i32>   = Vec::new(); // old-file line numbers for each `-`
+    let mut del_indicator_line: i32   = 0;
+    let mut adds: Vec<(i32, String)>  = Vec::new(); // (new_file_line, content)
 
     for line in diff.lines() {
         if line.starts_with("@@") {
             flush_block(
-                &mut del_contents, del_indicator_line,
-                &mut adds,
-                &mut result,
+                &mut del_contents, &mut del_old_lines, del_indicator_line,
+                &mut adds, &mut result,
             );
-            if let Some(start) = parse_hunk_new_start(line) {
-                new_line = start;
-            }
+            if let Some(start) = parse_hunk_new_start(line) { new_line = start; }
+            if let Some(start) = parse_hunk_old_start(line) { old_line = start; }
         } else if line.starts_with("---") || line.starts_with("+++") || line.starts_with('\\') {
-            // file header lines and "\ No newline at end of file" — skip
+            // file header / "\ No newline at end of file" — skip
         } else if let Some(content) = line.strip_prefix('-') {
-            // If we already have pending additions and no deletions yet, the
-            // additions are standalone (unusual diff order) — flush them first.
             if !adds.is_empty() && del_contents.is_empty() {
-                flush_block(&mut del_contents, del_indicator_line, &mut adds, &mut result);
+                flush_block(
+                    &mut del_contents, &mut del_old_lines, del_indicator_line,
+                    &mut adds, &mut result,
+                );
             }
             if del_contents.is_empty() {
                 del_indicator_line = new_line;
             }
+            del_old_lines.push(old_line);
             del_contents.push(content.to_string());
+            old_line += 1;
         } else if let Some(content) = line.strip_prefix('+') {
             adds.push((new_line, content.to_string()));
             new_line += 1;
         } else if line.starts_with(' ') {
             flush_block(
-                &mut del_contents, del_indicator_line,
-                &mut adds,
-                &mut result,
+                &mut del_contents, &mut del_old_lines, del_indicator_line,
+                &mut adds, &mut result,
             );
             new_line += 1;
+            old_line += 1;
         }
     }
 
-    flush_block(&mut del_contents, del_indicator_line, &mut adds, &mut result);
+    flush_block(
+        &mut del_contents, &mut del_old_lines, del_indicator_line,
+        &mut adds, &mut result,
+    );
 
     result
 }
 
 /// Flush a pending del/add block into `result`.
 ///
-/// Rather than naively pairing del[0]↔add[0], we score every (del, add)
-/// combination by the number of bytes they share (common prefix + suffix)
-/// and greedily match the highest-scoring pairs.  A score of zero means the
-/// lines have nothing in common (e.g. an empty deleted line vs. a non-empty
-/// added line) and those are left unpaired as pure del/add.
+/// Greedy similarity matching pairs each `-` line with the most similar `+`
+/// line.  For each matched pair:
+///   - source file gets an inline `changed_ranges` entry (new-file byte range)
+///   - target file gets an inline `old_changed_ranges` entry (old-file byte range)
+///
+/// Unmatched `-` lines:
+///   - source file gets a single `deleted_at` sign indicator for the block
+///   - target file gets individual `deleted_lines` entries (full-line DiffDelete)
+///
+/// Unmatched `+` lines become pure `added_lines` on the source file.
 fn flush_block(
     del_contents: &mut Vec<String>,
+    del_old_lines: &mut Vec<i32>,
     del_indicator_line: i32,
     adds: &mut Vec<(i32, String)>,
     result: &mut FileDiff,
@@ -138,9 +175,8 @@ fn flush_block(
     let mut add_used = vec![false; n_adds];
     let mut pairs: Vec<(usize, usize)> = Vec::new();
 
-    // Greedy: repeatedly pick the highest-similarity available (del, add) pair.
     loop {
-        let mut best: Option<(usize, usize, usize)> = None; // (sim, del_idx, add_idx)
+        let mut best: Option<(usize, usize, usize)> = None;
         for i in 0..n_dels {
             if del_used[i] { continue; }
             for j in 0..n_adds {
@@ -152,7 +188,7 @@ fn flush_block(
             }
         }
         match best {
-            Some((0, _, _)) | None => break, // nothing useful left to pair
+            Some((0, _, _)) | None => break,
             Some((_, i, j)) => {
                 del_used[i] = true;
                 add_used[j] = true;
@@ -161,9 +197,11 @@ fn flush_block(
         }
     }
 
-    // Emit modifications for each matched pair
+    // Matched pairs — inline highlights on both source and target
     for &(di, ai) in &pairs {
         let (add_line, add_content) = &adds[ai];
+
+        // Source file: byte range in the new line
         let (col_start, col_end) = change_range(&del_contents[di], add_content);
         if col_start < col_end {
             result.changed_ranges.push(InlineChange {
@@ -172,36 +210,53 @@ fn flush_block(
                 col_end,
             });
         } else {
-            // Identical content somehow; treat as pure addition.
+            // Identical content; treat as a pure addition on the source side
             result.added_lines.push(*add_line);
+        }
+
+        // Target file: byte range in the old line
+        let (old_col_start, old_col_end) = change_range_old(&del_contents[di], add_content);
+        if old_col_start < old_col_end {
+            result.old_changed_ranges.push(InlineChange {
+                line: del_old_lines[di],
+                col_start: old_col_start,
+                col_end: old_col_end,
+            });
         }
     }
 
-    // Unmatched deletions → one indicator
-    if del_used.iter().any(|&u| !u) {
+    // Unmatched deletions — sign on source, full-line red on target
+    let has_unmatched_del = del_used.iter().any(|&u| !u);
+    if has_unmatched_del {
         let indicator = if pairs.is_empty() {
             del_indicator_line
         } else {
-            // Place the indicator after the last matched addition
             let last_ai = pairs.iter().map(|&(_, ai)| ai).max().unwrap();
             adds[last_ai].0 + 1
         };
         result.deleted_at.push(indicator);
+
+        for (i, &old_ln) in del_old_lines.iter().enumerate() {
+            if !del_used[i] {
+                result.deleted_lines.push(old_ln);
+            }
+        }
     }
 
-    // Unmatched additions → pure additions
+    // Unmatched additions — pure additions on source
     for (j, (line, _)) in adds.iter().enumerate() {
         if !add_used[j] {
             result.added_lines.push(*line);
         }
     }
 
+    del_old_lines.clear();
     del_contents.clear();
     adds.clear();
 }
 
-/// Number of bytes two strings share (common prefix length + common suffix length).
-/// Returns 0 if either string is empty, ensuring empty lines are never paired.
+/// Number of bytes two strings share (common prefix + suffix).
+/// Returns 0 if either string is empty (prevents pairing empty lines).
 fn similarity(a: &str, b: &str) -> usize {
     if a.is_empty() || b.is_empty() {
         return 0;
@@ -212,28 +267,47 @@ fn similarity(a: &str, b: &str) -> usize {
     prefix + suffix
 }
 
-/// Find the minimal changed byte range [col_start, col_end) in `new` relative to `old`.
-/// Uses longest-common-prefix/suffix on bytes (Neovim highlight APIs use byte offsets).
+/// Minimal changed byte range [col_start, col_end) in the NEW string.
 fn change_range(old: &str, new: &str) -> (i32, i32) {
     let ob = old.as_bytes();
     let nb = new.as_bytes();
-
     let prefix = ob.iter().zip(nb.iter()).take_while(|(a, b)| a == b).count();
     let suffix = ob[prefix..].iter().rev()
         .zip(nb[prefix..].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
-
     let col_start = prefix as i32;
-    let col_end = (nb.len() - suffix) as i32;
-
+    let col_end   = (nb.len() - suffix) as i32;
     (col_start, col_end.max(col_start))
 }
 
-/// Extract the new-file start line from a unified diff hunk header.
-/// e.g. "@@ -10,7 +12,9 @@ some context" → Some(12)
+/// Minimal changed byte range [col_start, col_end) in the OLD string.
+fn change_range_old(old: &str, new: &str) -> (i32, i32) {
+    let ob = old.as_bytes();
+    let nb = new.as_bytes();
+    let prefix = ob.iter().zip(nb.iter()).take_while(|(a, b)| a == b).count();
+    let suffix = ob[prefix..].iter().rev()
+        .zip(nb[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let col_start = prefix as i32;
+    let col_end   = (ob.len() - suffix) as i32;
+    (col_start, col_end.max(col_start))
+}
+
+/// New-file start line from a unified diff hunk header.
+/// "@@ -10,7 +12,9 @@" → Some(12)
 fn parse_hunk_new_start(header: &str) -> Option<i32> {
     let pos = header.find(" +")?;
+    let rest = &header[pos + 2..];
+    let end = rest.find(|c: char| c == ',' || c == ' ').unwrap_or(rest.len());
+    rest[..end].parse::<i32>().ok()
+}
+
+/// Old-file start line from a unified diff hunk header.
+/// "@@ -10,7 +12,9 @@" → Some(10)
+fn parse_hunk_old_start(header: &str) -> Option<i32> {
+    let pos = header.find(" -")?;
     let rest = &header[pos + 2..];
     let end = rest.find(|c: char| c == ',' || c == ' ').unwrap_or(rest.len());
     rest[..end].parse::<i32>().ok()
