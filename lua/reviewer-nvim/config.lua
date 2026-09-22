@@ -3,7 +3,12 @@ local M = {}
 M.defaults = {
   enabled = true,
   picker = "native", -- or telescope or fzf-lua
-  log_level = "info"
+  log_level = "info",
+  popup = {
+    max_width  = 80,  -- max columns before wrapping
+    max_height = 20,  -- max rows before the window is capped
+    wrap       = true -- wrap long comment lines
+  }
 }
 
 M.options = vim.deepcopy(M.defaults)

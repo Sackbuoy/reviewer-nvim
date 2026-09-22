@@ -32,23 +32,59 @@ function M.setup(opts)
   config.setup(opts)
 end
 
+-- Build the display lines for a discussion (shared between sizing and rendering)
+local function discussion_lines(discussion)
+  local lines = {}
+  for _, c in ipairs(discussion.comments) do
+    table.insert(lines, c.author .. ":")
+    table.insert(lines, "| " .. c.body)
+  end
+  return lines
+end
+
+-- Wrap a single line at `width` columns, returning a list of sub-lines
+local function wrap_line(line, width)
+  if #line <= width then return { line } end
+  local result = {}
+  local i = 1
+  while i <= #line do
+    table.insert(result, line:sub(i, i + width - 1))
+    i = i + width
+  end
+  return result
+end
+
+-- Given raw lines and config, return the wrapped lines + (width, height) for the window.
+-- When wrap=false the window is just wide enough for the longest line (capped at max_width).
+local function compute_size(raw_lines, popup_cfg)
+  local max_w  = popup_cfg.max_width
+  local max_h  = popup_cfg.max_height
+  local do_wrap = popup_cfg.wrap
+
+  -- Natural width = longest raw line, capped at max_width
+  local natural_w = 1
+  for _, l in ipairs(raw_lines) do
+    if #l > natural_w then natural_w = #l end
+  end
+  local width = math.min(natural_w, max_w)
+
+  local display_lines = {}
+  for _, l in ipairs(raw_lines) do
+    if do_wrap and #l > width then
+      for _, sub in ipairs(wrap_line(l, width)) do
+        table.insert(display_lines, sub)
+      end
+    else
+      table.insert(display_lines, l)
+    end
+  end
+
+  local height = math.min(#display_lines, max_h)
+  return display_lines, width, height
+end
+
 local function open_discussion_impl(review, file, line)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
-
-  -- TODO: calculate window size
-  local width = 40
-  local height = 5
-
-  local opts = {
-    relative = "cursor", -- or "editor", "win"
-    row = 1,
-    col = 0,
-    width = width,
-    height = height,
-    style = "minimal",
-    border = "rounded",
-    zindex = 50
-  }
 
   local discussions_map = review:get_discussions_map()
   local discussion = discussions_map[file .. ":" .. tostring(line)]
@@ -57,15 +93,27 @@ local function open_discussion_impl(review, file, line)
     return
   end
 
-  local win = vim.api.nvim_open_win(buf, true, opts)
+  local popup_cfg = config.options.popup
+  local raw_lines = discussion_lines(discussion)
+  local display_lines, width, height = compute_size(raw_lines, popup_cfg)
 
-  local lines = {}
-  for _, c in ipairs(discussion.comments) do
-    table.insert(lines, c.author .. ":")
-    table.insert(lines, "| " .. c.body)
-  end
+  local win_opts = {
+    relative = "cursor",
+    row = 1,
+    col = 0,
+    width = width,
+    height = height,
+    style = "minimal",
+    border = "rounded",
+    zindex = 50,
+  }
 
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  local win = vim.api.nvim_open_win(buf, true, win_opts)
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
+
+  -- Wrap display if enabled (lets Neovim handle long remainder lines too)
+  vim.wo[win].wrap = popup_cfg.wrap
 
   -- Close the float automatically when focus leaves it
   vim.api.nvim_create_autocmd("WinLeave", {
