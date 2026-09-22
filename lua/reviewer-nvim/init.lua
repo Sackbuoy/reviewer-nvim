@@ -57,7 +57,7 @@ local function open_discussion_impl(review, file, line)
     return
   end
 
-  vim.api.nvim_open_win(buf, true, opts)
+  local win = vim.api.nvim_open_win(buf, true, opts)
 
   local lines = {}
   for _, c in ipairs(discussion.comments) do
@@ -66,6 +66,17 @@ local function open_discussion_impl(review, file, line)
   end
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+
+  -- Close the float automatically when focus leaves it
+  vim.api.nvim_create_autocmd("WinLeave", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      if vim.api.nvim_win_is_valid(win) then
+        vim.api.nvim_win_close(win, true)
+      end
+    end,
+  })
 end
 
 function M.open_discussion(line)
