@@ -207,13 +207,53 @@ function M.list_reviews()
   return reviewer:get_reviews()
 end
 
+-- Navigation cursors; reset whenever a new review is loaded
+local nav = { file = 0, discussion = 0 }
+
 -- HERE: modularizing
 function M.load_review(review)
   review:set_comments()
   review:set_discussions()
   review:set_changed_files()
   s.set(review, review:get_comments(), review:get_discussions(), review:get_changed_files())
+  nav.file = 0
+  nav.discussion = 0
 end
+
+local function nav_file(delta)
+  local r = s.get_review()
+  if not r then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local files = s.get_files()
+  if not files or #files == 0 then
+    vim.notify("reviewer: no files in review", vim.log.levels.WARN)
+    return
+  end
+  nav.file = ((nav.file - 1 + delta) % #files) + 1
+  M.open_review_file(r, files[nav.file])
+end
+
+local function nav_discussion(delta)
+  local r = s.get_review()
+  if not r then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local discussions = s.get_discussions()
+  if not discussions or #discussions == 0 then
+    vim.notify("reviewer: no discussions in review", vim.log.levels.WARN)
+    return
+  end
+  nav.discussion = ((nav.discussion - 1 + delta) % #discussions) + 1
+  M.open_review_discussion(r, discussions[nav.discussion])
+end
+
+function M.next_file()       nav_file(1)        end
+function M.prev_file()       nav_file(-1)       end
+function M.next_discussion() nav_discussion(1)  end
+function M.prev_discussion() nav_discussion(-1) end
 
 -- Open configured picker to select a review
 function M.select_review()

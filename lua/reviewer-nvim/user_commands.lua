@@ -44,3 +44,23 @@ vim.api.nvim_create_user_command("ReviewShowTargetFileTab", function ()
   require("reviewer-nvim").open_target_file_tab()
 end, {}
 )
+
+vim.api.nvim_create_user_command("ReviewNextFile", function ()
+  require("reviewer-nvim").next_file()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewPrevFile", function ()
+  require("reviewer-nvim").prev_file()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewNextDiscussion", function ()
+  require("reviewer-nvim").next_discussion()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewPrevDiscussion", function ()
+  require("reviewer-nvim").prev_discussion()
+end, {}
+)
