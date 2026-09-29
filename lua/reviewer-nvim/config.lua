@@ -13,6 +13,8 @@ M.defaults = {
   -- diff colors/highlights
   -- discussion line indicators
   -- popup window colors
+  -- auto show discussion on jump
+  -- auto show target file content on jump
 }
 
 M.options = vim.deepcopy(M.defaults)
