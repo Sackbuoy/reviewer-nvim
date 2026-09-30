@@ -428,10 +428,10 @@ describe("reviewer-nvim (behaviour)", function ()
       assert.truthy(text:find("looks good",  1, true))
     end)
 
-    it("open_discussion_split buffer is non-modifiable", function ()
+    it("open_discussion_split buffer is modifiable (replies are supported)", function ()
       setup_discussion(1)
       M.open_discussion_split(1)
-      assert.is_false(vim.bo[vim.api.nvim_win_get_buf(0)].modifiable)
+      assert.is_true(vim.bo[vim.api.nvim_win_get_buf(0)].modifiable)
     end)
 
     it("open_discussion_vsplit opens one additional window", function ()

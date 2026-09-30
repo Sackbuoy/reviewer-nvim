@@ -52,6 +52,7 @@ impl From<GithubDiscussion> for Discussion {
             g.start_line,
             g.original_line,
             g.original_start_line,
+            String::new(),
             g.comments,
         )
     }

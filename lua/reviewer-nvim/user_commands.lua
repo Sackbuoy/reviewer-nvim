@@ -75,3 +75,13 @@ vim.api.nvim_create_user_command("ReviewDiscussionPrev", function ()
   require("reviewer-nvim").prev_discussion()
 end, {}
 )
+
+vim.api.nvim_create_user_command("ReviewSubmit", function ()
+  require("reviewer-nvim").submit()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewApprove", function ()
+  require("reviewer-nvim").approve()
+end, {}
+)

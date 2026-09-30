@@ -3,6 +3,7 @@ local COMMANDS = {
   "ReviewDiscussionOpen", "ReviewDiscussionOpenSplit", "ReviewDiscussionOpenVsplit",
   "ReviewFileTarget", "ReviewFileTargetVsplit", "ReviewFileTargetSplit", "ReviewFileTargetTab",
   "ReviewFileNext", "ReviewFilePrev", "ReviewDiscussionNext", "ReviewDiscussionPrev",
+  "ReviewSubmit", "ReviewApprove",
 }
 
 describe("reviewer-nvim.user_commands", function ()
@@ -70,6 +71,14 @@ describe("reviewer-nvim.user_commands", function ()
 
     it("registers ReviewDiscussionPrev", function ()
       assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionPrev"])
+    end)
+
+    it("registers ReviewSubmit", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewSubmit"])
+    end)
+
+    it("registers ReviewApprove", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewApprove"])
     end)
   end)
 

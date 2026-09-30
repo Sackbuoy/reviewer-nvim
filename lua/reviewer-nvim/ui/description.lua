@@ -38,6 +38,7 @@ function M.open(review, comments)
   end
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = true
   vim.api.nvim_win_set_buf(0, buf)
 end
 

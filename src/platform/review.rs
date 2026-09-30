@@ -36,6 +36,8 @@ pub struct Review {
     #[serde(skip)]
     pub platform: Platform,
     #[serde(skip)]
+    pub repo_path: String,
+    #[serde(skip)]
     pub comments: Vec<Comment>,
     #[serde(skip)]
     pub discussions: Vec<Discussion>,
@@ -104,7 +106,7 @@ impl Review {
                                 nodes { \
                                     path line startLine originalLine originalStartLine \
                                     comments(first: 100) { \
-                                        nodes { author { login } body } \
+                                        nodes { databaseId author { login } body } \
                                     } \
                                 } \
                             } \
@@ -123,7 +125,12 @@ impl Review {
                 #[derive(Deserialize)]
                 struct DiscussionAuthor { login: String }
                 #[derive(Deserialize)]
-                struct DiscussionComment { author: DiscussionAuthor, body: String }
+                struct DiscussionComment {
+                    #[serde(rename = "databaseId")]
+                    database_id: i64,
+                    author: DiscussionAuthor,
+                    body: String,
+                }
                 #[derive(Deserialize)]
                 struct CommentsNodes { nodes: Vec<DiscussionComment> }
                 #[derive(Deserialize)]
@@ -150,10 +157,13 @@ impl Review {
                 let raw: Vec<GhDiscussion> = serde_json::from_value(nodes)
                     .map_err(|e| format!("failed to parse discussions data: {}", e))?;
                 Ok(raw.into_iter().map(|g| {
+                    let discussion_id = g.comments.nodes.first()
+                        .map(|c| c.database_id.to_string())
+                        .unwrap_or_default();
                     let comments = g.comments.nodes.into_iter()
                         .map(|c| Comment::new(c.author.login, c.body))
                         .collect();
-                    Discussion::new(g.path, g.line, g.start_line, g.original_line, g.original_start_line, comments)
+                    Discussion::new(g.path, g.line, g.start_line, g.original_line, g.original_start_line, discussion_id, comments)
                 }).collect())
             }
             Platform::Gitlab => {
@@ -170,13 +180,14 @@ impl Review {
                 #[derive(Deserialize)]
                 struct Note { body: String, author: Author, position: Option<NotePosition>, system: bool }
                 #[derive(Deserialize)]
-                struct GlDiscussion { individual_note: bool, notes: Vec<Note> }
+                struct GlDiscussion { id: String, individual_note: bool, notes: Vec<Note> }
 
                 let stdout = util::execute_bin(&self.bin, &args)
                     .map_err(|e| format!("failed to execute discussions command: {}", e))?;
                 let raw: Vec<GlDiscussion> = serde_json::from_str(&stdout)
                     .map_err(|e| format!("failed to unpack json discussions data: {}", e))?;
                 Ok(raw.into_iter().filter(|d| !d.individual_note).map(|g| {
+                    let discussion_id = g.id;
                     let notes: Vec<Note> = g.notes.into_iter().filter(|n| !n.system).collect();
                     let path = notes.first()
                         .and_then(|n| n.position.as_ref())
@@ -189,7 +200,7 @@ impl Review {
                     let comments = notes.into_iter()
                         .map(|n| Comment::new(n.author.username, n.body))
                         .collect();
-                    Discussion::new(path, line, line, line, None, comments)
+                    Discussion::new(path, line, line, line, None, discussion_id, comments)
                 }).collect())
             }
         }
@@ -330,6 +341,64 @@ impl Review {
         Ok(parse_unified_diff(&stdout))
     }
 
+    pub fn reply_to_discussion(&self, discussion_id: &str, body: &str) -> Result<(), String> {
+        match self.platform {
+            Platform::Github => {
+                let endpoint = format!("repos/{}/pulls/{}/comments/{}/replies", self.repo_path, self.review_id, discussion_id);
+                let body_field = format!("body={}", body);
+                let args = ["api", "--method", "POST", &endpoint, "-f", &body_field];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to post reply: {}", e))
+            }
+            Platform::Gitlab => {
+                let endpoint = format!(
+                    "projects/:fullpath/merge_requests/{}/discussions/{}/notes",
+                    self.review_id, discussion_id
+                );
+                let body_field = format!("body={}", body);
+                let args = ["api", "--method", "POST", &endpoint, "-f", &body_field];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to post reply: {}", e))
+            }
+        }
+    }
+
+    pub fn add_comment(&self, body: &str) -> Result<(), String> {
+        match self.platform {
+            Platform::Github => {
+                let endpoint = format!("repos/{}/issues/{}/comments", self.repo_path, self.review_id);
+                let body_field = format!("body={}", body);
+                let args = ["api", "--method", "POST", &endpoint, "-f", &body_field];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to add comment: {}", e))
+            }
+            Platform::Gitlab => {
+                let endpoint = format!("projects/:fullpath/merge_requests/{}/notes", self.review_id);
+                let body_field = format!("body={}", body);
+                let args = ["api", "--method", "POST", &endpoint, "-f", &body_field];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to add comment: {}", e))
+            }
+        }
+    }
+
+    pub fn approve(&self) -> Result<(), String> {
+        match self.platform {
+            Platform::Github => {
+                let id = self.review_id.to_string();
+                let args = ["pr", "review", &id, "--approve"];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to approve: {}", e))
+            }
+            Platform::Gitlab => {
+                let id = self.review_id.to_string();
+                let args = ["mr", "approve", &id];
+                util::execute_bin(&self.bin, &args).map(|_| ())
+                    .map_err(|e| format!("failed to approve: {}", e))
+            }
+        }
+    }
+
     pub fn fetch_target_file_content(&self, file_path: &str) -> Result<String, String> {
         let git = "git".to_string();
 
@@ -385,6 +454,15 @@ impl LuaUserData for Review {
         });
         methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
             this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("reply_to_discussion", |_, this, (discussion_id, body): (String, String)| {
+            this.reply_to_discussion(&discussion_id, &body).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("add_comment", |_, this, body: String| {
+            this.add_comment(&body).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("approve", |_, this, ()| {
+            this.approve().map_err(LuaError::RuntimeError)
         });
     }
 }

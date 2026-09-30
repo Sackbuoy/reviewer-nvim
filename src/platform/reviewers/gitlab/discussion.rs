@@ -64,6 +64,6 @@ impl From<GitlabDiscussion> for Discussion {
             .map(|n| Comment::new(n.author.username, n.body))
             .collect();
 
-        Discussion::new(path, line, line, line, None, comments)
+        Discussion::new(path, line, line, line, None, String::new(), comments)
     }
 }

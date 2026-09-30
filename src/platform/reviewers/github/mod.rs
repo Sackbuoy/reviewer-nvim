@@ -3,6 +3,16 @@ mod discussion;
 mod file;
 
 use super::reviewer::Reviewer;
+
+// Parses "owner/repo" from a GitHub PR URL like https://github.com/owner/repo/pull/123
+fn parse_repo_path(url: &str) -> String {
+    let parts: Vec<&str> = url.split('/').collect();
+    if parts.len() >= 5 {
+        format!("{}/{}", parts[3], parts[4])
+    } else {
+        String::new()
+    }
+}
 use crate::platform::Review;
 use crate::platform::review::Platform;
 use crate::platform::util;
@@ -69,6 +79,7 @@ impl Reviewer for GithubReviewer {
         for review in &mut self.reviews {
             review.bin = self.bin.clone();
             review.platform = Platform::Github;
+            review.repo_path = parse_repo_path(&review.url);
         }
 
         Ok(())

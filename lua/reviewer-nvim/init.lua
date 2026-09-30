@@ -33,24 +33,33 @@ function M.setup(opts)
   config.setup(opts)
 end
 
--- Resolve a discussion to its raw display lines, or notify + return nil.
-local function find_discussion_lines(review, file, line)
-  local discussions_map = review:get_discussions_map()
-  local discussion = discussions_map[file .. ":" .. tostring(line)]
-  if discussion == nil then
-    vim.notify(
-      "reviewer: no discussion found for " .. file .. ":" .. tostring(line),
-      vim.log.levels.WARN
-    )
-    return nil
+-- Look up a discussion by file+line.
+-- Prefers state-backed discussions so optimistic mutations to .comments are
+-- reflected on re-open. Falls back to review:get_discussions_map() for cases
+-- where the discussions list hasn't been populated yet (e.g. tests).
+local function find_discussion(file, line)
+  for _, d in ipairs(s.get_discussions() or {}) do
+    if d.path == file and d.line == line then
+      return d
+    end
   end
-  return popup.discussion_lines(discussion)
+  local review = s.get_review()
+  if review then
+    local d = review:get_discussions_map()[file .. ":" .. tostring(line)]
+    if d then return d end
+  end
+  vim.notify(
+    "reviewer: no discussion found for " .. file .. ":" .. tostring(line),
+    vim.log.levels.WARN
+  )
+  return nil
 end
 
-local function open_discussion_impl(review, file, line)
-  local raw_lines = find_discussion_lines(review, file, line)
-  if not raw_lines then return end
+-- Maps bufnr -> { discussion, win, review } for open discussion buffers.
+local _reply_state = {}
 
+local function open_discussion_impl(review, discussion)
+  local raw_lines = popup.discussion_lines(discussion)
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
   local popup_cfg = config.options.popup
   local display_lines, width, height = popup.compute_size(raw_lines, popup_cfg)
@@ -67,51 +76,81 @@ local function open_discussion_impl(review, file, line)
   }
 
   local win = vim.api.nvim_open_win(buf, true, win_opts)
-
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
-
-  -- Wrap display if enabled (lets Neovim handle long remainder lines too)
   vim.wo[win].wrap = popup_cfg.wrap
 
-  -- Close the float automatically when focus leaves it
+  _reply_state[buf] = { discussion = discussion, win = win, review = review }
+
+  -- q to dismiss explicitly
+  vim.keymap.set("n", "q", function()
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+    _reply_state[buf] = nil
+  end, { buffer = buf, noremap = true, silent = true })
+
+  -- also close automatically when focus leaves
   vim.api.nvim_create_autocmd("WinLeave", {
     buffer = buf,
     once = true,
-    callback = function ()
+    callback = function()
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_win_close(win, true)
       end
+      _reply_state[buf] = nil
     end
+  })
+
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function() _reply_state[buf] = nil end
   })
 end
 
 function M.open_discussion(line)
   with_review_and_file(function (review, file)
-    open_discussion_impl(review, file, line)
+    local discussion = find_discussion(file, line)
+    if discussion then open_discussion_impl(review, discussion) end
   end)
 end
 
-local function open_discussion_in_split(review, file, line, split_cmd)
-  local raw_lines = find_discussion_lines(review, file, line)
-  if not raw_lines then return end
-
+local function open_discussion_in_split(review, discussion, split_cmd)
+  local raw_lines = popup.discussion_lines(discussion)
   local display_lines = popup.compute_size(raw_lines, config.options.popup)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
-  vim.bo[buf].modifiable = false
   vim.cmd(split_cmd)
-  vim.api.nvim_win_set_buf(0, buf)
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(win, buf)
+
+  _reply_state[buf] = { discussion = discussion, win = win, review = review }
+
+  vim.keymap.set("n", "q", function()
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+    _reply_state[buf] = nil
+  end, { buffer = buf, noremap = true, silent = true })
+
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function() _reply_state[buf] = nil end
+  })
 end
 
 function M.open_discussion_split(line)
   with_review_and_file(function (review, file)
-    open_discussion_in_split(review, file, line, "split")
+    local discussion = find_discussion(file, line)
+    if discussion then open_discussion_in_split(review, discussion, "split") end
   end)
 end
 
 function M.open_discussion_vsplit(line)
   with_review_and_file(function (review, file)
-    open_discussion_in_split(review, file, line, "vsplit")
+    local discussion = find_discussion(file, line)
+    if discussion then open_discussion_in_split(review, discussion, "vsplit") end
   end)
 end
 
@@ -131,7 +170,7 @@ function M.open_review_discussion(review, discussion)
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, discussion.path)
   if config.options.auto_show_discussion then
-    open_discussion_impl(review, discussion.path, discussion.line)
+    open_discussion_impl(review, discussion)
   end
 end
 
@@ -247,6 +286,98 @@ function M.next_discussion()
 end
 function M.prev_discussion()
   nav_discussion(-1)
+end
+
+function M.submit()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+
+  -- Collect all lines starting with "> "
+  local all_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local reply_lines = {}
+  local reply_indices = {} -- 0-indexed row numbers
+  for i, line in ipairs(all_lines) do
+    if vim.startswith(line, "> ") then
+      table.insert(reply_lines, line:sub(3))
+      table.insert(reply_indices, i - 1)
+    end
+  end
+
+  if #reply_lines == 0 then
+    vim.notify("reviewer: no lines starting with '> ' found", vim.log.levels.WARN)
+    return
+  end
+
+  local body = table.concat(reply_lines, "\n")
+
+  local reply_entry = _reply_state[bufnr]
+  if reply_entry then
+    -- Reply to discussion
+    local ok, err = pcall(function()
+      review:reply_to_discussion(reply_entry.discussion.discussion_id, body)
+    end)
+    if not ok then
+      vim.notify("reviewer: failed to submit reply: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    -- Optimistically append the reply to the discussion in state so that
+    -- re-opening the popup shows it immediately without a re-fetch.
+    local author = vim.fn.systemlist("git config user.name")[1] or "You"
+    table.insert(reply_entry.discussion.comments, { author = author, body = body })
+
+    local win = reply_entry.win
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+    _reply_state[bufnr] = nil
+    vim.notify("reviewer: reply submitted", vim.log.levels.INFO)
+
+  elseif vim.fn.bufnr(desc.OVERVIEW_BUFFER) == bufnr then
+    -- Add top-level comment
+    local ok, err = pcall(function()
+      review:add_comment(body)
+    end)
+    if not ok then
+      vim.notify("reviewer: failed to submit comment: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    -- Remove the "> " lines (reverse order to keep indices valid)
+    for i = #reply_indices, 1, -1 do
+      vim.api.nvim_buf_set_lines(bufnr, reply_indices[i], reply_indices[i] + 1, false, {})
+    end
+    -- Optimistically append the new comment
+    local author = vim.fn.systemlist("git config user.name")[1] or "You"
+    local new_lines = { "", author .. ":" }
+    for _, l in ipairs(reply_lines) do
+      table.insert(new_lines, "| " .. l)
+    end
+    local line_count = vim.api.nvim_buf_line_count(bufnr)
+    vim.api.nvim_buf_set_lines(bufnr, line_count, -1, false, new_lines)
+    vim.notify("reviewer: comment submitted", vim.log.levels.INFO)
+
+  else
+    vim.notify("reviewer: not in a reviewer buffer", vim.log.levels.WARN)
+  end
+end
+
+function M.approve()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local ok, err = pcall(function()
+    review:approve()
+  end)
+  if not ok then
+    vim.notify("reviewer: failed to approve: " .. tostring(err), vim.log.levels.ERROR)
+    return
+  end
+  vim.notify("reviewer: approved ✓", vim.log.levels.INFO)
 end
 
 -- Open configured picker to select a review
