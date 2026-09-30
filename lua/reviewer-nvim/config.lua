@@ -1,5 +1,15 @@
 local M = {}
 
+-- Plugin-owned highlight group names. Fixed constants — the user configures
+-- what they look like, not what they're called.
+M.HL = {
+  addition       = "ReviewerNvimAddition",
+  deletion       = "ReviewerNvimDeletion",
+  changed        = "ReviewerNvimChanged",
+  deletion_sign  = "ReviewerNvimDeletionSign",
+  discussion     = "ReviewerNvimDiscussion",
+}
+
 M.defaults = {
   enabled   = true,
   picker    = "native", -- "telescope" | "fzf-lua" | "native"
@@ -19,28 +29,71 @@ M.defaults = {
     border     = "rounded", -- "none" | "single" | "double" | "rounded" | "solid" | "shadow"
   },
 
-  -- Diff highlight groups
+  -- Diff highlights. Each value is passed directly to vim.api.nvim_set_hl, so
+  -- it can be { link = "GroupName" } or { fg = "#rrggbb", bg = "#rrggbb", ... }.
+  -- A bare string is treated as a shorthand for { link = string }.
   highlights = {
-    addition = "DiffAdd",    -- full-line highlight for added lines
-    deletion = "DiffDelete", -- full-line highlight for deleted lines (target-branch view)
-    changed  = "DiffText",   -- inline highlight for changed byte ranges
+    addition = { link = "DiffAdd" },    -- full-line highlight for added lines
+    deletion = { link = "DiffDelete" }, -- full-line highlight for deleted lines (target-branch view)
+    changed  = { link = "DiffText" },   -- inline highlight for changed byte ranges
   },
 
   -- Sign-column / virtual-text indicators
   indicators = {
-    show             = true,
-    discussion_sign  = "💬",          -- sign column glyph for discussion anchor lines
-    discussion_hl    = "DiagnosticInfo",
-    deletion_sign    = "▾",           -- sign column glyph for deleted-line positions
-    deletion_sign_hl = "DiffDelete",
+    show            = true,
+    discussion_sign = "💬",                    -- sign column glyph for discussion anchor lines
+    discussion_hl   = { link = "DiagnosticInfo" },
+    deletion_sign   = "▾",                     -- sign column glyph for deleted-line positions
+    deletion_sign_hl = { link = "DiffDelete" },
   },
 }
 
 M.options = vim.deepcopy(M.defaults)
 
+-- Normalise a highlight spec: bare strings become { link = string }.
+local function norm(v)
+  return type(v) == "string" and { link = v } or v
+end
+
+-- Define all plugin-owned highlight groups from current options.
+-- Called from setup() and may be re-called after a ColorScheme change.
+function M.apply_highlights()
+  local hl  = M.options.highlights
+  local ind = M.options.indicators
+  vim.api.nvim_set_hl(0, M.HL.addition,      norm(hl.addition))
+  vim.api.nvim_set_hl(0, M.HL.deletion,       norm(hl.deletion))
+  vim.api.nvim_set_hl(0, M.HL.changed,        norm(hl.changed))
+  vim.api.nvim_set_hl(0, M.HL.deletion_sign,  norm(ind.deletion_sign_hl))
+  vim.api.nvim_set_hl(0, M.HL.discussion,     norm(ind.discussion_hl))
+end
+
 function M.setup(opts)
   opts = opts or {}
   M.options = vim.tbl_deep_extend("force", M.defaults, opts)
+
+  -- Highlight specs must be replaced wholesale, not deep-merged.
+  -- Deep-merging { link = "DiffAdd" } with { bg = "#hex" } produces
+  -- { link = "DiffAdd", bg = "#hex" }, and nvim_set_hl ignores all attrs
+  -- when `link` is present — so the custom colour would be silently lost.
+  if opts.highlights then
+    for k, v in pairs(opts.highlights) do
+      M.options.highlights[k] = v
+    end
+  end
+  if opts.indicators then
+    for _, k in ipairs({ "discussion_hl", "deletion_sign_hl" }) do
+      if opts.indicators[k] ~= nil then
+        M.options.indicators[k] = opts.indicators[k]
+      end
+    end
+  end
+
+  M.apply_highlights()
+  -- Re-apply after colorscheme changes (many schemes clear all highlights)
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group    = vim.api.nvim_create_augroup("ReviewerNvimHL", { clear = true }),
+    callback = M.apply_highlights,
+  })
   require("reviewer-nvim.user_commands")
 end
 

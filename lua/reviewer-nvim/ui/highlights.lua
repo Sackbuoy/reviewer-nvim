@@ -1,6 +1,7 @@
 local M = {}
 
-local NS = vim.api.nvim_create_namespace("reviewer_nvim_diff")
+local NS  = vim.api.nvim_create_namespace("reviewer_nvim_diff")
+local HL  = require("reviewer-nvim.config").HL
 local config = require("reviewer-nvim.config")
 
 -- Apply diff highlights and deletion indicators to a buffer.
@@ -12,11 +13,10 @@ local config = require("reviewer-nvim.config")
 function M.apply(bufnr, diff)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 
-  local hl  = config.options.highlights
   local ind = config.options.indicators
 
   for _, line in ipairs(diff.added_lines) do
-    vim.api.nvim_buf_add_highlight(bufnr, NS, hl.addition, line - 1, 0, -1)
+    vim.api.nvim_buf_add_highlight(bufnr, NS, HL.addition, line - 1, 0, -1)
   end
 
   for _, line in ipairs(diff.deleted_at) do
@@ -26,7 +26,7 @@ function M.apply(bufnr, diff)
     local row = math.max(0, line - 2)
     vim.api.nvim_buf_set_extmark(bufnr, NS, row, 0, {
       sign_text     = ind.deletion_sign,
-      sign_hl_group = ind.deletion_sign_hl,
+      sign_hl_group = HL.deletion_sign,
     })
   end
 
@@ -36,7 +36,7 @@ function M.apply(bufnr, diff)
     -- highlight group has a line-level background (e.g. DiffText → DiffChange).
     vim.api.nvim_buf_set_extmark(bufnr, NS, change.line - 1, change.col_start, {
       end_col  = change.col_end,
-      hl_group = hl.changed,
+      hl_group = HL.changed,
       priority = 200,
     })
   end
@@ -50,16 +50,14 @@ end
 function M.apply_target(bufnr, diff)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 
-  local hl = config.options.highlights
-
   for _, line in ipairs(diff.deleted_lines) do
-    vim.api.nvim_buf_add_highlight(bufnr, NS, hl.deletion, line - 1, 0, -1)
+    vim.api.nvim_buf_add_highlight(bufnr, NS, HL.deletion, line - 1, 0, -1)
   end
 
   for _, change in ipairs(diff.old_changed_ranges) do
     vim.api.nvim_buf_set_extmark(bufnr, NS, change.line - 1, change.col_start, {
       end_col  = change.col_end,
-      hl_group = hl.changed,
+      hl_group = HL.changed,
       priority = 200,
     })
   end

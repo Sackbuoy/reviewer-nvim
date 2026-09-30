@@ -78,9 +78,9 @@ describe("reviewer-nvim.ui.indicators", function ()
       assert.are.equal("💬", get_marks()[1][4].sign_text)
     end)
 
-    it("uses DiagnosticInfo as the sign_hl_group", function ()
+    it("uses ReviewerNvimDiscussion as the sign_hl_group", function ()
       ind.apply(bufnr, { discussion(FILE, 1, 1) }, FILE)
-      assert.are.equal("DiagnosticInfo", get_marks()[1][4].sign_hl_group)
+      assert.are.equal("ReviewerNvimDiscussion", get_marks()[1][4].sign_hl_group)
     end)
 
     it("places the sign at row (discussion.line - 1) [0-indexed]", function ()
@@ -108,9 +108,9 @@ describe("reviewer-nvim.ui.indicators", function ()
       assert.truthy(text:find("3 comments", 1, true))
     end)
 
-    it("uses DiagnosticInfo as the highlight group for the virtual text", function ()
+    it("uses ReviewerNvimDiscussion as the highlight group for the virtual text", function ()
       ind.apply(bufnr, { discussion(FILE, 1, 1) }, FILE)
-      assert.are.equal("DiagnosticInfo", get_marks()[1][4].virt_text[1][2])
+      assert.are.equal("ReviewerNvimDiscussion", get_marks()[1][4].virt_text[1][2])
     end)
   end)
 

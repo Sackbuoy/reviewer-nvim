@@ -71,9 +71,9 @@ describe("reviewer-nvim.ui.highlights", function ()
       assert.are.equal(3, #get_marks())
     end)
 
-    it("uses the DiffAdd highlight group", function ()
+    it("uses the ReviewerNvimAddition highlight group", function ()
       hl.apply(bufnr, { added_lines = { 1 }, deleted_at = {}, changed_ranges = {} })
-      assert.are.equal("DiffAdd", get_marks()[1][4].hl_group)
+      assert.are.equal("ReviewerNvimAddition", get_marks()[1][4].hl_group)
     end)
 
     it("extmark starts at col 0", function ()
@@ -107,9 +107,9 @@ describe("reviewer-nvim.ui.highlights", function ()
       assert.are.equal("▾", get_marks()[1][4].sign_text:gsub("%s+", ""))
     end)
 
-    it("uses the DiffDelete sign_hl_group", function ()
+    it("uses the ReviewerNvimDeletionSign sign_hl_group", function ()
       hl.apply(bufnr, { added_lines = {}, deleted_at = { 3 }, changed_ranges = {} })
-      assert.are.equal("DiffDelete", get_marks()[1][4].sign_hl_group)
+      assert.are.equal("ReviewerNvimDeletionSign", get_marks()[1][4].sign_hl_group)
     end)
 
     it("places the sign at row (deleted_at_line - 2)", function ()
@@ -144,13 +144,13 @@ describe("reviewer-nvim.ui.highlights", function ()
       assert.are.equal(1, #get_marks())
     end)
 
-    it("uses the DiffText hl_group", function ()
+    it("uses the ReviewerNvimChanged hl_group", function ()
       hl.apply(bufnr, {
         added_lines = {},
         deleted_at = {},
         changed_ranges = { { line = 1, col_start = 0, col_end = 3 } }
       })
-      assert.are.equal("DiffText", get_marks()[1][4].hl_group)
+      assert.are.equal("ReviewerNvimChanged", get_marks()[1][4].hl_group)
     end)
 
     it("extmark starts at change.col_start", function ()
@@ -252,14 +252,14 @@ describe("reviewer-nvim.ui.highlights", function ()
       assert.are.equal(0, #get_marks())
     end)
 
-    it("adds a DiffDelete highlight for each line in diff.deleted_lines", function ()
+    it("adds a ReviewerNvimDeletion highlight for each line in diff.deleted_lines", function ()
       hl.apply_target(bufnr, target_diff({1, 2, 3}))
       assert.are.equal(3, #get_marks())
     end)
 
-    it("uses the DiffDelete highlight group", function ()
+    it("uses the ReviewerNvimDeletion highlight group", function ()
       hl.apply_target(bufnr, target_diff({1}))
-      assert.are.equal("DiffDelete", get_marks()[1][4].hl_group)
+      assert.are.equal("ReviewerNvimDeletion", get_marks()[1][4].hl_group)
     end)
 
     it("uses 0-indexed rows (deleted line 1 → row 0)", function ()
@@ -294,7 +294,7 @@ describe("reviewer-nvim.ui.highlights", function ()
       hl.apply_target(bufnr, target_diff({2}))
       -- apply_target clears the namespace first, so only the target mark remains
       assert.are.equal(1, #get_marks())
-      assert.are.equal("DiffDelete", get_marks()[1][4].hl_group)
+      assert.are.equal("ReviewerNvimDeletion", get_marks()[1][4].hl_group)
     end)
   end)
 
@@ -308,9 +308,9 @@ describe("reviewer-nvim.ui.highlights", function ()
       assert.are.equal(1, #get_marks())
     end)
 
-    it("uses the DiffText hl_group", function ()
+    it("uses the ReviewerNvimChanged hl_group", function ()
       hl.apply_target(bufnr, target_diff({}, { { line = 1, col_start = 0, col_end = 3 } }))
-      assert.are.equal("DiffText", get_marks()[1][4].hl_group)
+      assert.are.equal("ReviewerNvimChanged", get_marks()[1][4].hl_group)
     end)
 
     it("extmark starts at change.col_start", function ()
@@ -334,16 +334,16 @@ describe("reviewer-nvim.ui.highlights", function ()
     end)
 
     it("deleted_lines and old_changed_ranges are applied together", function ()
-      -- line 1: pure deletion (full-line DiffDelete)
-      -- line 3: modification (inline DiffText)
+      -- line 1: pure deletion (full-line ReviewerNvimDeletion)
+      -- line 3: modification (inline ReviewerNvimChanged)
       hl.apply_target(bufnr, target_diff({1}, { { line = 3, col_start = 0, col_end = 4 } }))
       assert.are.equal(2, #get_marks())
       local groups = {}
       for _, m in ipairs(get_marks()) do
         groups[m[4].hl_group] = true
       end
-      assert.is_true(groups["DiffDelete"])
-      assert.is_true(groups["DiffText"])
+      assert.is_true(groups["ReviewerNvimDeletion"])
+      assert.is_true(groups["ReviewerNvimChanged"])
     end)
   end)
 
