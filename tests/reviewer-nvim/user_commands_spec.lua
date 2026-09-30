@@ -1,8 +1,8 @@
 local COMMANDS = {
   "ReviewSelect", "ReviewFileSelect", "ReviewDiscussionSelect", "ReviewDescription",
-  "ReviewShowCurrentLineDiscussion", "ReviewShowCurrentLineDiscussionSplit", "ReviewShowCurrentLineDiscussionVsplit",
-  "ReviewShowTargetFile", "ReviewShowTargetFileVsplit", "ReviewShowTargetFileSplit", "ReviewShowTargetFileTab",
-  "ReviewNextFile", "ReviewPrevFile", "ReviewNextDiscussion", "ReviewPrevDiscussion",
+  "ReviewDiscussionOpen", "ReviewDiscussionOpenSplit", "ReviewDiscussionOpenVsplit",
+  "ReviewFileTarget", "ReviewFileTargetVsplit", "ReviewFileTargetSplit", "ReviewFileTargetTab",
+  "ReviewFileNext", "ReviewFilePrev", "ReviewDiscussionNext", "ReviewDiscussionPrev",
 }
 
 describe("reviewer-nvim.user_commands", function ()
@@ -28,48 +28,48 @@ describe("reviewer-nvim.user_commands", function ()
       assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDescription"])
     end)
 
-    it("registers ReviewShowCurrentLineDiscussion", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowCurrentLineDiscussion"])
+    it("registers ReviewDiscussionOpen", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionOpen"])
     end)
 
-    it("registers ReviewShowCurrentLineDiscussionSplit", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowCurrentLineDiscussionSplit"])
+    it("registers ReviewDiscussionOpenSplit", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionOpenSplit"])
     end)
 
-    it("registers ReviewShowCurrentLineDiscussionVsplit", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowCurrentLineDiscussionVsplit"])
+    it("registers ReviewDiscussionOpenVsplit", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionOpenVsplit"])
     end)
 
-    it("registers ReviewShowTargetFile", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowTargetFile"])
+    it("registers ReviewFileTarget", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileTarget"])
     end)
 
-    it("registers ReviewShowTargetFileVsplit", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowTargetFileVsplit"])
+    it("registers ReviewFileTargetVsplit", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileTargetVsplit"])
     end)
 
-    it("registers ReviewShowTargetFileSplit", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowTargetFileSplit"])
+    it("registers ReviewFileTargetSplit", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileTargetSplit"])
     end)
 
-    it("registers ReviewShowTargetFileTab", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewShowTargetFileTab"])
+    it("registers ReviewFileTargetTab", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileTargetTab"])
     end)
 
-    it("registers ReviewNextFile", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewNextFile"])
+    it("registers ReviewFileNext", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileNext"])
     end)
 
-    it("registers ReviewPrevFile", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewPrevFile"])
+    it("registers ReviewFilePrev", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFilePrev"])
     end)
 
-    it("registers ReviewNextDiscussion", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewNextDiscussion"])
+    it("registers ReviewDiscussionNext", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionNext"])
     end)
 
-    it("registers ReviewPrevDiscussion", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewPrevDiscussion"])
+    it("registers ReviewDiscussionPrev", function ()
+      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionPrev"])
     end)
   end)
 
@@ -137,57 +137,57 @@ describe("reviewer-nvim.user_commands", function ()
       assert.spy(mock.select_review_discussion).was_called()
     end)
 
-    it("ReviewNextFile calls next_file()", function ()
-      vim.cmd("ReviewNextFile")
+    it("ReviewFileNext calls next_file()", function ()
+      vim.cmd("ReviewFileNext")
       assert.spy(mock.next_file).was_called()
     end)
 
-    it("ReviewPrevFile calls prev_file()", function ()
-      vim.cmd("ReviewPrevFile")
+    it("ReviewFilePrev calls prev_file()", function ()
+      vim.cmd("ReviewFilePrev")
       assert.spy(mock.prev_file).was_called()
     end)
 
-    it("ReviewNextDiscussion calls next_discussion()", function ()
-      vim.cmd("ReviewNextDiscussion")
+    it("ReviewDiscussionNext calls next_discussion()", function ()
+      vim.cmd("ReviewDiscussionNext")
       assert.spy(mock.next_discussion).was_called()
     end)
 
-    it("ReviewPrevDiscussion calls prev_discussion()", function ()
-      vim.cmd("ReviewPrevDiscussion")
+    it("ReviewDiscussionPrev calls prev_discussion()", function ()
+      vim.cmd("ReviewDiscussionPrev")
       assert.spy(mock.prev_discussion).was_called()
     end)
 
-    it("ReviewShowTargetFile calls open_file_on_target_branch()", function ()
-      vim.cmd("ReviewShowTargetFile")
+    it("ReviewFileTarget calls open_file_on_target_branch()", function ()
+      vim.cmd("ReviewFileTarget")
       assert.spy(mock.open_file_on_target_branch).was_called()
     end)
 
-    it("ReviewShowCurrentLineDiscussion passes the current cursor line to open_discussion()", function ()
+    it("ReviewDiscussionOpen passes the current cursor line to open_discussion()", function ()
       local bufnr = vim.api.nvim_create_buf(true, false)
       vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
       vim.api.nvim_win_set_buf(0, bufnr)
       vim.api.nvim_win_set_cursor(0, { 3, 0 })
-      vim.cmd("ReviewShowCurrentLineDiscussion")
+      vim.cmd("ReviewDiscussionOpen")
       assert.spy(mock.open_discussion).was_called_with(3)
       vim.api.nvim_buf_delete(bufnr, { force = true })
     end)
 
-    it("ReviewShowCurrentLineDiscussionSplit passes the current cursor line to open_discussion_split()", function ()
+    it("ReviewDiscussionOpenSplit passes the current cursor line to open_discussion_split()", function ()
       local bufnr = vim.api.nvim_create_buf(true, false)
       vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
       vim.api.nvim_win_set_buf(0, bufnr)
       vim.api.nvim_win_set_cursor(0, { 4, 0 })
-      vim.cmd("ReviewShowCurrentLineDiscussionSplit")
+      vim.cmd("ReviewDiscussionOpenSplit")
       assert.spy(mock.open_discussion_split).was_called_with(4)
       vim.api.nvim_buf_delete(bufnr, { force = true })
     end)
 
-    it("ReviewShowCurrentLineDiscussionVsplit passes the current cursor line to open_discussion_vsplit()", function ()
+    it("ReviewDiscussionOpenVsplit passes the current cursor line to open_discussion_vsplit()", function ()
       local bufnr = vim.api.nvim_create_buf(true, false)
       vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
       vim.api.nvim_win_set_buf(0, bufnr)
       vim.api.nvim_win_set_cursor(0, { 2, 0 })
-      vim.cmd("ReviewShowCurrentLineDiscussionVsplit")
+      vim.cmd("ReviewDiscussionOpenVsplit")
       assert.spy(mock.open_discussion_vsplit).was_called_with(2)
       vim.api.nvim_buf_delete(bufnr, { force = true })
     end)

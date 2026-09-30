@@ -18,61 +18,60 @@ vim.api.nvim_create_user_command("ReviewDescription", function ()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussion", function ()
-  local file = vim.fn.expand("%:.")
+vim.api.nvim_create_user_command("ReviewDiscussionOpen", function ()
   local line = vim.api.nvim_win_get_cursor(0)[1]
   require("reviewer-nvim").open_discussion(line)
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussionSplit", function ()
+vim.api.nvim_create_user_command("ReviewDiscussionOpenSplit", function ()
   local line = vim.api.nvim_win_get_cursor(0)[1]
   require("reviewer-nvim").open_discussion_split(line)
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowCurrentLineDiscussionVsplit", function ()
+vim.api.nvim_create_user_command("ReviewDiscussionOpenVsplit", function ()
   local line = vim.api.nvim_win_get_cursor(0)[1]
   require("reviewer-nvim").open_discussion_vsplit(line)
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowTargetFile", function ()
+vim.api.nvim_create_user_command("ReviewFileTarget", function ()
   require("reviewer-nvim").open_file_on_target_branch()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowTargetFileVsplit", function ()
+vim.api.nvim_create_user_command("ReviewFileTargetVsplit", function ()
   require("reviewer-nvim").open_target_file_vsplit()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowTargetFileSplit", function ()
+vim.api.nvim_create_user_command("ReviewFileTargetSplit", function ()
   require("reviewer-nvim").open_target_file_split()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewShowTargetFileTab", function ()
+vim.api.nvim_create_user_command("ReviewFileTargetTab", function ()
   require("reviewer-nvim").open_target_file_tab()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewNextFile", function ()
+vim.api.nvim_create_user_command("ReviewFileNext", function ()
   require("reviewer-nvim").next_file()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewPrevFile", function ()
+vim.api.nvim_create_user_command("ReviewFilePrev", function ()
   require("reviewer-nvim").prev_file()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewNextDiscussion", function ()
+vim.api.nvim_create_user_command("ReviewDiscussionNext", function ()
   require("reviewer-nvim").next_discussion()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewPrevDiscussion", function ()
+vim.api.nvim_create_user_command("ReviewDiscussionPrev", function ()
   require("reviewer-nvim").prev_discussion()
 end, {}
 )

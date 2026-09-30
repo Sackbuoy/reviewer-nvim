@@ -92,9 +92,9 @@ to you in the picker, selecting will jump to that line/file on the source branch
 
 Select Review File
 ```
-:ReviewerFileSelect
+:ReviewFileSelect
 ```
-this will populate the discussions(comments on specific lines) and present them
+this will populate the changed files and present them
 to you in the picker, selecting will jump to that file on the source branch
 
 ## Next up
