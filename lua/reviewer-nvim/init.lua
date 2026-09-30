@@ -62,7 +62,7 @@ local function open_discussion_impl(review, file, line)
     width = width,
     height = height,
     style = "minimal",
-    border = "rounded",
+    border = popup_cfg.border,
     zindex = 50
   }
 
@@ -130,11 +130,16 @@ function M.open_review_discussion(review, discussion)
   vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, discussion.path)
+  if config.options.auto_show_discussion then
+    open_discussion_impl(review, discussion.path, discussion.line)
+  end
 end
 
 function M.open_review_description(review)
   print("selected: " .. review.title)
-  helpers.git_checkout(review.source_branch)
+  if config.options.checkout_on_load then
+    helpers.git_checkout(review.source_branch)
+  end
   desc.open(review, s.get_comments())
 end
 

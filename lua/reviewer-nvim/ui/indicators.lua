@@ -1,6 +1,7 @@
 local M = {}
 
 local NS = vim.api.nvim_create_namespace("reviewer_nvim_discussions")
+local config = require("reviewer-nvim.config")
 
 -- Apply discussion indicators to a buffer for a given file path.
 --
@@ -13,6 +14,9 @@ local NS = vim.api.nvim_create_namespace("reviewer_nvim_discussions")
 function M.apply(bufnr, discussions, file_path)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 
+  local ind = config.options.indicators
+  if not ind.show then return end
+
   local line_count = vim.api.nvim_buf_line_count(bufnr)
 
   for _, d in ipairs(discussions) do
@@ -23,9 +27,9 @@ function M.apply(bufnr, discussions, file_path)
         local n = #d.comments
         local label = n == 1 and "1 comment" or (n .. " comments")
         vim.api.nvim_buf_set_extmark(bufnr, NS, row, 0, {
-          sign_text     = "💬",
-          sign_hl_group = "DiagnosticInfo",
-          virt_text     = { { "  " .. label, "DiagnosticInfo" } },
+          sign_text     = ind.discussion_sign,
+          sign_hl_group = ind.discussion_hl,
+          virt_text     = { { "  " .. label, ind.discussion_hl } },
           virt_text_pos = "eol",
           priority      = 150,
         })
