@@ -1,9 +1,14 @@
 local M = {}
 
 -- Build the display lines for a discussion (shared between sizing and rendering)
+local SEP = string.rep("\u{2500}", 40)  -- ────────────────────────────────────────
+
 function M.discussion_lines(discussion)
   local lines = {}
-  for _, c in ipairs(discussion.comments) do
+  for i, c in ipairs(discussion.comments) do
+    if i > 1 then
+      table.insert(lines, SEP)
+    end
     table.insert(lines, c.author .. ":")
     for part in (c.body .. "\n"):gmatch("([^\n]*)\n") do
       table.insert(lines, "| " .. part)

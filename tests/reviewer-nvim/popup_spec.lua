@@ -42,13 +42,16 @@ describe("reviewer-nvim.ui.popup", function ()
         },
       }
       local lines = popup.discussion_lines(discussion)
-      assert.are.equal(6, #lines)
-      assert.are.equal("alice:", lines[1])
+      -- 2 separators (one between each pair of comments) + 6 content lines = 8
+      assert.are.equal(8, #lines)
+      assert.are.equal("alice:",   lines[1])
       assert.are.equal("| first",  lines[2])
-      assert.are.equal("bob:",   lines[3])
-      assert.are.equal("| second", lines[4])
-      assert.are.equal("carol:", lines[5])
-      assert.are.equal("| third",  lines[6])
+      -- lines[3] is the separator
+      assert.are.equal("bob:",     lines[4])
+      assert.are.equal("| second", lines[5])
+      -- lines[6] is the separator
+      assert.are.equal("carol:",   lines[7])
+      assert.are.equal("| third",  lines[8])
     end)
 
     it("returns an empty list when discussion.comments is empty", function ()
@@ -125,13 +128,14 @@ describe("reviewer-nvim.ui.popup", function ()
         },
       }
       local lines = popup.discussion_lines(discussion)
-      -- alice: | first | second  bob: | only
-      assert.are.equal(5, #lines)
+      -- alice: | first | second  <sep>  bob: | only
+      assert.are.equal(6, #lines)
       assert.are.equal("alice:",   lines[1])
       assert.are.equal("| first",  lines[2])
       assert.are.equal("| second", lines[3])
-      assert.are.equal("bob:",     lines[4])
-      assert.are.equal("| only",   lines[5])
+      -- lines[4] is the separator
+      assert.are.equal("bob:",     lines[5])
+      assert.are.equal("| only",   lines[6])
     end)
   end)
 

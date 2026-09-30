@@ -8,6 +8,11 @@ use crate::platform::{Comment, Discussion, File, FileDiff};
 use crate::platform::diff::parse_unified_diff;
 use crate::platform::util;
 
+/// Deserialize a JSON string-or-null as String, treating null as ""
+fn null_as_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub enum Platform {
     #[default]
@@ -30,6 +35,15 @@ pub struct Review {
     pub source_branch: String,
     #[serde(alias = "baseRefName")]
     pub target_branch: String,
+    /// Head commit SHA. GitHub: deserialized from headRefOid. GitLab: set from
+    /// diff_refs.head_sha (jq-flattened to `head_sha` in the response).
+    #[serde(alias = "headRefOid", alias = "head_sha", default, deserialize_with = "null_as_empty")]
+    pub head_sha: String,
+    /// GitLab diff refs — needed to create new line discussions.
+    #[serde(alias = "base_sha", default, deserialize_with = "null_as_empty")]
+    pub diff_base_sha: String,
+    #[serde(alias = "start_sha", default, deserialize_with = "null_as_empty")]
+    pub diff_start_sha: String,
 
     #[serde(skip)]
     pub bin: String,
@@ -79,7 +93,7 @@ impl Review {
                 #[derive(Deserialize)]
                 struct Note { body: String, author: Author, system: bool }
                 #[derive(Deserialize)]
-                struct GlDiscussion { individual_note: bool, notes: Vec<Note> }
+                struct GlDiscussion { id: String, individual_note: bool, notes: Vec<Note> }
 
                 let stdout = util::execute_bin(&self.bin, &args)
                     .map_err(|e| format!("failed to execute comments command: {}", e))?;
@@ -88,8 +102,11 @@ impl Review {
                 Ok(discussions
                     .into_iter()
                     .filter(|d| d.individual_note)
-                    .filter_map(|d| d.notes.into_iter().find(|n| !n.system))
-                    .map(|n| Comment::new(n.author.username, n.body))
+                    .filter_map(|d| {
+                        let id = d.id;
+                        d.notes.into_iter().find(|n| !n.system)
+                            .map(|n| Comment::new_with_discussion_id(n.author.username, n.body, id))
+                    })
                     .collect())
             }
         }
@@ -341,6 +358,55 @@ impl Review {
         Ok(parse_unified_diff(&stdout))
     }
 
+    pub fn create_discussion(&self, path: &str, line: i32, body: &str) -> Result<String, String> {
+        match self.platform {
+            Platform::Github => {
+                let endpoint = format!("repos/{}/pulls/{}/comments", self.repo_path, self.review_id);
+                let body_field   = format!("body={}", body);
+                let commit_field = format!("commit_id={}", self.head_sha);
+                let path_field   = format!("path={}", path);
+                let line_field   = format!("line={}", line);
+                let args = [
+                    "api", "--method", "POST", &endpoint,
+                    "-f", &body_field,
+                    "-f", &commit_field,
+                    "-f", &path_field,
+                    "-f", "side=RIGHT",
+                    "-F", &line_field,
+                ];
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to create discussion: {}", e))?;
+                let v: Value = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to parse create_discussion response: {}", e))?;
+                Ok(v["id"].as_i64().unwrap_or(0).to_string())
+            }
+            Platform::Gitlab => {
+                let endpoint    = format!("projects/:fullpath/merge_requests/{}/discussions", self.review_id);
+                let body_field  = format!("body={}", body);
+                let base_sha    = format!("position[base_sha]={}", self.diff_base_sha);
+                let head_sha    = format!("position[head_sha]={}", self.head_sha);
+                let start_sha   = format!("position[start_sha]={}", self.diff_start_sha);
+                let new_path    = format!("position[new_path]={}", path);
+                let new_line    = format!("position[new_line]={}", line);
+                let args = [
+                    "api", "--method", "POST", &endpoint,
+                    "-f", &body_field,
+                    "-f", "position[position_type]=text",
+                    "-f", &base_sha,
+                    "-f", &head_sha,
+                    "-f", &start_sha,
+                    "-f", &new_path,
+                    "-f", &new_line,
+                ];
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to create discussion: {}", e))?;
+                let v: Value = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to parse create_discussion response: {}", e))?;
+                Ok(v["id"].as_str().unwrap_or("").to_string())
+            }
+        }
+    }
+
     pub fn reply_to_discussion(&self, discussion_id: &str, body: &str) -> Result<(), String> {
         match self.platform {
             Platform::Github => {
@@ -427,6 +493,7 @@ impl LuaUserData for Review {
         fields.add_field_method_get("description", |_, this| Ok(this.description.clone()));
         fields.add_field_method_get("source_branch", |_, this| Ok(this.source_branch.clone()));
         fields.add_field_method_get("target_branch", |_, this| Ok(this.target_branch.clone()));
+        fields.add_field_method_get("head_sha",       |_, this| Ok(this.head_sha.clone()));
     }
 
     fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
@@ -454,6 +521,9 @@ impl LuaUserData for Review {
         });
         methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
             this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("create_discussion", |_, this, (path, line, body): (String, i32, String)| {
+            this.create_discussion(&path, line, &body).map_err(LuaError::RuntimeError)
         });
         methods.add_method("reply_to_discussion", |_, this, (discussion_id, body): (String, String)| {
             this.reply_to_discussion(&discussion_id, &body).map_err(LuaError::RuntimeError)

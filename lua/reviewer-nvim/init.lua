@@ -55,11 +55,17 @@ local function find_discussion(file, line)
   return nil
 end
 
--- Maps bufnr -> { discussion, win, review } for open discussion buffers.
+-- Maps bufnr -> { discussion, win, review, file, line } for open discussion buffers.
 local _reply_state = {}
 
-local function open_discussion_impl(review, discussion)
-  local raw_lines = popup.discussion_lines(discussion)
+-- discussion may be nil (no existing discussion → create new one on submit)
+local function open_discussion_impl(review, file, line, discussion)
+  local raw_lines
+  if discussion then
+    raw_lines = popup.discussion_lines(discussion)
+  else
+    raw_lines = { "No discussion on this line.", "Type \"> \" to start one." }
+  end
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
   local popup_cfg = config.options.popup
   local display_lines, width, height = popup.compute_size(raw_lines, popup_cfg)
@@ -79,7 +85,7 @@ local function open_discussion_impl(review, discussion)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
   vim.wo[win].wrap = popup_cfg.wrap
 
-  _reply_state[buf] = { discussion = discussion, win = win, review = review }
+  _reply_state[buf] = { discussion = discussion, win = win, review = review, file = file, line = line }
 
   -- q to dismiss explicitly
   vim.keymap.set("n", "q", function()
@@ -110,13 +116,18 @@ end
 
 function M.open_discussion(line)
   with_review_and_file(function (review, file)
-    local discussion = find_discussion(file, line)
-    if discussion then open_discussion_impl(review, discussion) end
+    local discussion = find_discussion(file, line)  -- nil → new discussion popup
+    open_discussion_impl(review, file, line, discussion)
   end)
 end
 
-local function open_discussion_in_split(review, discussion, split_cmd)
-  local raw_lines = popup.discussion_lines(discussion)
+local function open_discussion_in_split(review, file, line, discussion, split_cmd)
+  local raw_lines
+  if discussion then
+    raw_lines = popup.discussion_lines(discussion)
+  else
+    raw_lines = { "No discussion on this line.", "Type \"> \" to start one." }
+  end
   local display_lines = popup.compute_size(raw_lines, config.options.popup)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, display_lines)
@@ -124,7 +135,7 @@ local function open_discussion_in_split(review, discussion, split_cmd)
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, buf)
 
-  _reply_state[buf] = { discussion = discussion, win = win, review = review }
+  _reply_state[buf] = { discussion = discussion, win = win, review = review, file = file, line = line }
 
   vim.keymap.set("n", "q", function()
     if vim.api.nvim_win_is_valid(win) then
@@ -142,15 +153,13 @@ end
 
 function M.open_discussion_split(line)
   with_review_and_file(function (review, file)
-    local discussion = find_discussion(file, line)
-    if discussion then open_discussion_in_split(review, discussion, "split") end
+    open_discussion_in_split(review, file, line, find_discussion(file, line), "split")
   end)
 end
 
 function M.open_discussion_vsplit(line)
   with_review_and_file(function (review, file)
-    local discussion = find_discussion(file, line)
-    if discussion then open_discussion_in_split(review, discussion, "vsplit") end
+    open_discussion_in_split(review, file, line, find_discussion(file, line), "vsplit")
   end)
 end
 
@@ -170,7 +179,7 @@ function M.open_review_discussion(review, discussion)
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, discussion.path)
   if config.options.auto_show_discussion then
-    open_discussion_impl(review, discussion)
+    open_discussion_impl(review, discussion.path, discussion.line, discussion)
   end
 end
 
@@ -316,40 +325,75 @@ function M.submit()
 
   local reply_entry = _reply_state[bufnr]
   if reply_entry then
-    -- Reply to discussion
-    local ok, err = pcall(function()
-      review:reply_to_discussion(reply_entry.discussion.discussion_id, body)
-    end)
-    if not ok then
-      vim.notify("reviewer: failed to submit reply: " .. tostring(err), vim.log.levels.ERROR)
-      return
-    end
-    -- Optimistically append the reply to the discussion in state so that
-    -- re-opening the popup shows it immediately without a re-fetch.
     local author = vim.fn.systemlist("git config user.name")[1] or "You"
-    table.insert(reply_entry.discussion.comments, { author = author, body = body })
+
+    if reply_entry.discussion then
+      -- Reply to an existing discussion
+      local ok, err = pcall(function()
+        review:reply_to_discussion(reply_entry.discussion.discussion_id, body)
+      end)
+      if not ok then
+        vim.notify("reviewer: failed to submit reply: " .. tostring(err), vim.log.levels.ERROR)
+        return
+      end
+      table.insert(reply_entry.discussion.comments, { author = author, body = body })
+      vim.notify("reviewer: reply submitted", vim.log.levels.INFO)
+    else
+      -- No existing discussion: create a new one on this line
+      local ok, new_id = pcall(function()
+        return review:create_discussion(reply_entry.file, reply_entry.line, body)
+      end)
+      if not ok then
+        vim.notify("reviewer: failed to create discussion: " .. tostring(new_id), vim.log.levels.ERROR)
+        return
+      end
+      local new_disc = {
+        path          = reply_entry.file,
+        line          = reply_entry.line,
+        discussion_id = new_id,
+        comments      = { { author = author, body = body } },
+      }
+      local discussions = s.get_discussions()
+      if discussions then table.insert(discussions, new_disc) end
+      vim.notify("reviewer: discussion created", vim.log.levels.INFO)
+    end
 
     local win = reply_entry.win
     if vim.api.nvim_win_is_valid(win) then
       vim.api.nvim_win_close(win, true)
     end
     _reply_state[bufnr] = nil
-    vim.notify("reviewer: reply submitted", vim.log.levels.INFO)
 
   elseif vim.fn.bufnr(desc.OVERVIEW_BUFFER) == bufnr then
-    -- Add top-level comment
-    local ok, err = pcall(function()
-      review:add_comment(body)
-    end)
+    -- Determine target by finding which separator context immediately precedes
+    -- the first "> " line. discussion_id is set on GitLab comments; nil means
+    -- the trailing "new comment" zone (or GitHub which has no thread replies).
+    local target_discussion_id = nil
+    if #reply_indices > 0 then
+      local first_row = reply_indices[1] + 1  -- 0-indexed → 1-indexed
+      for _, ctx in ipairs(desc.separator_contexts) do
+        if ctx.sep_line <= first_row then
+          target_discussion_id = ctx.discussion_id
+        end
+      end
+    end
+
+    local ok, err
+    if target_discussion_id then
+      ok, err = pcall(function() review:reply_to_discussion(target_discussion_id, body) end)
+    else
+      ok, err = pcall(function() review:add_comment(body) end)
+    end
     if not ok then
-      vim.notify("reviewer: failed to submit comment: " .. tostring(err), vim.log.levels.ERROR)
+      vim.notify("reviewer: failed to submit: " .. tostring(err), vim.log.levels.ERROR)
       return
     end
+
     -- Remove the "> " lines (reverse order to keep indices valid)
     for i = #reply_indices, 1, -1 do
       vim.api.nvim_buf_set_lines(bufnr, reply_indices[i], reply_indices[i] + 1, false, {})
     end
-    -- Optimistically append the new comment
+    -- Optimistically append the new comment / reply
     local author = vim.fn.systemlist("git config user.name")[1] or "You"
     local new_lines = { "", author .. ":" }
     for _, l in ipairs(reply_lines) do

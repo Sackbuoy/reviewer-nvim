@@ -60,6 +60,8 @@ impl Reviewer for GithubReviewer {
             "--json",
             "headRefName",
             "--json",
+            "headRefOid",
+            "--json",
             "baseRefName",
         ];
 

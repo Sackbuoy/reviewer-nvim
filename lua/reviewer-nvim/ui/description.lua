@@ -2,6 +2,13 @@ local M = {}
 
 M.OVERVIEW_BUFFER = "reviewer://overview"
 
+local SEP = string.rep("\u{2500}", 60)
+
+-- Populated by open(); each entry: { sep_line = n, discussion_id = string|nil }
+-- A "> " line belongs to the discussion whose separator most recently precedes it.
+-- discussion_id is nil for the trailing separator (= new top-level comment).
+M.separator_contexts = {}
+
 local function split_lines(str)
   local result = {}
   for line in (str .. "\n"):gmatch("([^\n]*)\n") do
@@ -25,17 +32,28 @@ function M.open(review, comments)
   vim.api.nvim_buf_set_name(buf, M.OVERVIEW_BUFFER)
 
   local lines = { review.title, "" }
-
   append(lines, review.description)
   table.insert(lines, "")
   table.insert(lines, "Comments:")
-  table.insert(lines, "-----------------------------------------------------------")
+
+  M.separator_contexts = {}
 
   for _, c in ipairs(comments) do
+    table.insert(lines, SEP)
+    -- Record: a "> " placed after this separator belongs to this comment's discussion.
+    table.insert(M.separator_contexts, {
+      sep_line     = #lines,
+      discussion_id = c.discussion_id,  -- nil for GitHub; string for GitLab
+    })
     table.insert(lines, c.author .. ":")
-    append(lines, "| " .. c.body)
-    table.insert(lines, "")
+    for _, part in ipairs(split_lines(c.body)) do
+      table.insert(lines, "| " .. part)
+    end
   end
+
+  -- Trailing separator: "> " here means a brand-new top-level comment.
+  table.insert(lines, SEP)
+  table.insert(M.separator_contexts, { sep_line = #lines, discussion_id = nil })
 
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = true
