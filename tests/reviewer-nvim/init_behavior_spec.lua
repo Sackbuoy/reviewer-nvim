@@ -31,6 +31,7 @@ describe("reviewer-nvim (behaviour)", function ()
       title         = opts.title         or "PR #1",
       description   = opts.description   or "test description",
       source_branch = opts.source_branch or "feature/test",
+      author        = opts.author        or "testuser",
 
       set_comments      = spy.new(function () end),
       set_discussions   = spy.new(function () end),

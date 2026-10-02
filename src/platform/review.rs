@@ -39,6 +39,9 @@ pub struct Review {
     /// diff_refs.head_sha (jq-flattened to `head_sha` in the response).
     #[serde(alias = "headRefOid", alias = "head_sha", default, deserialize_with = "null_as_empty")]
     pub head_sha: String,
+    /// Display name of the PR/MR author (login for GitHub, username for GitLab).
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub author: String,
     /// GitLab diff refs — needed to create new line discussions.
     #[serde(alias = "base_sha", default, deserialize_with = "null_as_empty")]
     pub diff_base_sha: String,
@@ -567,6 +570,7 @@ impl LuaUserData for Review {
         fields.add_field_method_get("source_branch", |_, this| Ok(this.source_branch.clone()));
         fields.add_field_method_get("target_branch", |_, this| Ok(this.target_branch.clone()));
         fields.add_field_method_get("head_sha",       |_, this| Ok(this.head_sha.clone()));
+        fields.add_field_method_get("author",          |_, this| Ok(this.author.clone()));
     }
 
     fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {

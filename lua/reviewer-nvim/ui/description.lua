@@ -56,10 +56,13 @@ function M.open(review, comments)
   table.insert(lines, review.title)
   table.insert(hl_specs, { line = 0, group = "Title", col_start = 0, col_end = -1 })
 
-  -- Line 1: #id · source → target
+  -- Line 1: #id · author · source → target
   local meta_parts = {}
   if review.review_id then
     table.insert(meta_parts, "#" .. tostring(review.review_id))
+  end
+  if review.author and review.author ~= "" then
+    table.insert(meta_parts, review.author)
   end
   if review.source_branch and review.target_branch then
     table.insert(meta_parts, review.source_branch .. " → " .. review.target_branch)

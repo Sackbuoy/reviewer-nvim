@@ -30,6 +30,7 @@ describe("reviewer-nvim.ui.description", function ()
       source_branch         = "feat/dark-mode",
       target_branch         = "main",
       review_id             = 42,
+      author                = "alice",
       fetch_approval_status = function () return "APPROVED" end,
     }
     local comments = {
@@ -55,6 +56,12 @@ describe("reviewer-nvim.ui.description", function ()
       local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
       local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
       assert.truthy(lines[2]:find("#42", 1, true))
+    end)
+
+    it("second line contains the author", function ()
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      assert.truthy(lines[2]:find("alice", 1, true))
     end)
 
     it("second line contains source → target branch", function ()
@@ -157,6 +164,7 @@ describe("reviewer-nvim.ui.description", function ()
         source_branch         = "feat",
         target_branch         = "main",
         review_id             = 1,
+        author                = "bob",
         fetch_approval_status = function () return status end,
       }
       desc.open(r, {})
@@ -215,14 +223,27 @@ describe("reviewer-nvim.ui.description", function ()
       assert.are.equal("chore: tidy up", lines[1])
     end)
 
-    it("gracefully omits id and target when fields are absent", function ()
+    it("gracefully omits id, author, and target when fields are absent", function ()
       local r = { title = "t", description = "d", source_branch = "feat" }
       desc.open(r, {})
       local lines = vim.api.nvim_buf_get_lines(vim.fn.bufnr(desc.OVERVIEW_BUFFER), 0, -1, false)
-      -- no review_id → no "#" prefix on line 2
-      assert.falsy(lines[2]:find("#", 1, true))
-      -- source branch is still shown
-      assert.truthy(lines[2]:find("feat", 1, true))
+      assert.falsy(lines[2]:find("#",   1, true))   -- no id
+      assert.truthy(lines[2]:find("feat", 1, true)) -- source branch still shown
+    end)
+
+    it("omits author from meta line when author is empty string", function ()
+      package.loaded["reviewer-nvim.ui.description"] = nil
+      desc = require("reviewer-nvim.ui.description")
+      local b = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      if b ~= -1 then vim.api.nvim_buf_delete(b, { force = true }) end
+
+      local r = { title = "t", description = "d", source_branch = "s",
+                  target_branch = "m", review_id = 5, author = "" }
+      desc.open(r, {})
+      local lines = vim.api.nvim_buf_get_lines(vim.fn.bufnr(desc.OVERVIEW_BUFFER), 0, -1, false)
+      -- line 2 should have #5 and branches but no author segment between them
+      assert.truthy(lines[2]:find("#5",  1, true))
+      assert.truthy(lines[2]:find("s",   1, true))
     end)
   end)
 

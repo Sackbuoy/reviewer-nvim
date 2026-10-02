@@ -516,10 +516,20 @@ function M.select_review()
   local reviewer = helpers.reviewer()
   local reviews = reviewer:get_reviews()
 
-  require("reviewer-nvim.pickers").pick(reviews, function (selected)
-    M.load_review(selected)
-    M.open_review_description(selected)
-  end)
+  require("reviewer-nvim.pickers").pick(
+    reviews,
+    function(selected)
+      M.load_review(selected)
+      M.open_review_description(selected)
+    end,
+    function(r)
+      local id     = r.review_id and ("#" .. tostring(r.review_id)) or ""
+      local author = (r.author and r.author ~= "") and ("  " .. r.author) or ""
+      local ok, st = pcall(function() return r:get_state() end)
+      local state  = (ok and st and st ~= "") and ("  [" .. st .. "]") or ""
+      return id .. author .. "  " .. r.title .. state
+    end
+  )
 end
 
 function M.open_file_on_target_branch()
