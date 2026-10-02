@@ -97,10 +97,23 @@ Select Review File
 this will populate the changed files and present them
 to you in the picker, selecting will jump to that file on the source branch
 
-## Next up
-### Phase I: Read-only
-End State of this phase: user should be able to select a review with configured picker,
-which then presents the review description and comments(probably in a scratch buffer),
-then select a review file, which jumps to that file in the review, then select a discussion,
-which jumps to the line in the file that the discussion pertains to
+## Upcoming work:
+features/improvements:
+- [ ] autofocus change in a file, or maybe just jump to changes in files instead of files?
+- [ ] edit/delete comments
+- [ ] indicate status of review somewhere
+- [ ] file/discussion/change preview in telescope window(idk if other pickers support this)
+- [ ] author name in review title picker
+- [ ] CI to build rust code and lua to auto-download it for each platform
+- [ ] get rid of need to set GIT_REMOTE 
+- [ ] marking files as viewed or not and allowing picking/iterating through not 
+   viewed files OR all changed files
+- [ ] CI status indicator
 
+bugs:
+- [ ] adding new comment on a line currently makes a top-level comment instead
+   of a discussion on the line(gitlab)
+- [ ] other code nav tools should still show diff highlights, e.g. so LSP jump-to-def
+   will show highlighted changes there. right now it only shows it if the user
+   navigates via the Review* commands. they only seem to work if i have already 
+   navigated to that item via a Review Command already
