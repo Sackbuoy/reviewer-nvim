@@ -25,9 +25,12 @@ describe("reviewer-nvim.ui.description", function ()
 
   describe("open()", function ()
     local review = {
-      title         = "feat: add dark mode",
-      description   = "This PR introduces dark mode.\nSee design doc for details.",
-      source_branch = "feat/dark-mode"
+      title                 = "feat: add dark mode",
+      description           = "This PR introduces dark mode.\nSee design doc for details.",
+      source_branch         = "feat/dark-mode",
+      target_branch         = "main",
+      review_id             = 42,
+      fetch_approval_status = function () return "APPROVED" end,
     }
     local comments = {
       { author = "alice", body = "Looks great!" }, { author = "bob", body = "Can you add tests?\nSee CI guidelines." }
@@ -46,6 +49,32 @@ describe("reviewer-nvim.ui.description", function ()
       local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
       local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
       assert.are.equal(review.title, lines[1])
+    end)
+
+    it("second line contains the review id", function ()
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      assert.truthy(lines[2]:find("#42", 1, true))
+    end)
+
+    it("second line contains source → target branch", function ()
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      assert.truthy(lines[2]:find("feat/dark%-mode", 1, false))
+      assert.truthy(lines[2]:find("main",            1, true))
+      assert.truthy(lines[2]:find("→",               1, true))
+    end)
+
+    it("third line shows the approval status text", function ()
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      assert.truthy(lines[3]:find("Approved", 1, true))
+    end)
+
+    it("header separator (═══) is present after the status line", function ()
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local text = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n")
+      assert.truthy(text:find("══", 1, true))
     end)
 
     it("buffer contains the review description text", function ()
@@ -115,20 +144,85 @@ describe("reviewer-nvim.ui.description", function ()
     end)
   end)
 
+  describe("open() approval status display", function ()
+    local function open_with_status(status)
+      package.loaded["reviewer-nvim.ui.description"] = nil
+      desc = require("reviewer-nvim.ui.description")
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      if bufnr ~= -1 then vim.api.nvim_buf_delete(bufnr, { force = true }) end
+
+      local r = {
+        title                 = "test",
+        description           = "desc",
+        source_branch         = "feat",
+        target_branch         = "main",
+        review_id             = 1,
+        fetch_approval_status = function () return status end,
+      }
+      desc.open(r, {})
+      local b = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      return vim.api.nvim_buf_get_lines(b, 0, -1, false)[3]  -- line 3 = status line
+    end
+
+    it("shows ✓ Approved for APPROVED", function ()
+      assert.truthy(open_with_status("APPROVED"):find("✓", 1, true))
+      assert.truthy(open_with_status("APPROVED"):find("Approved", 1, true))
+    end)
+
+    it("shows ✗ Changes requested for CHANGES_REQUESTED", function ()
+      local line = open_with_status("CHANGES_REQUESTED")
+      assert.truthy(line:find("✗", 1, true))
+      assert.truthy(line:find("Changes requested", 1, true))
+    end)
+
+    it("shows ◦ Review required for REVIEW_REQUIRED", function ()
+      local line = open_with_status("REVIEW_REQUIRED")
+      assert.truthy(line:find("Review required", 1, true))
+    end)
+
+    it("shows ◦ Awaiting approval for UNAPPROVED", function ()
+      local line = open_with_status("UNAPPROVED")
+      assert.truthy(line:find("Awaiting approval", 1, true))
+    end)
+
+    it("omits the status line when fetch_approval_status is unavailable", function ()
+      package.loaded["reviewer-nvim.ui.description"] = nil
+      desc = require("reviewer-nvim.ui.description")
+      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      if bufnr ~= -1 then vim.api.nvim_buf_delete(bufnr, { force = true }) end
+
+      -- review with no fetch_approval_status method
+      local r = { title = "t", description = "d", source_branch = "s", target_branch = "m", review_id = 1 }
+      desc.open(r, {})
+      local b = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+      local line3 = vim.api.nvim_buf_get_lines(b, 0, -1, false)[3]
+      -- line 3 should be the ═══ separator, not a status line
+      assert.truthy(line3:find("══", 1, true))
+    end)
+  end)
+
   describe("open() with no comments", function ()
     it("still creates the buffer successfully", function ()
       local r = { title = "chore: tidy up", description = "Minor cleanup.", source_branch = "chore/tidy" }
       desc.open(r, {})
-      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
-      assert.are_not.equal(-1, bufnr)
+      assert.are_not.equal(-1, vim.fn.bufnr(desc.OVERVIEW_BUFFER))
     end)
 
     it("buffer title is still the review title", function ()
       local r = { title = "chore: tidy up", description = "Minor cleanup.", source_branch = "chore/tidy" }
       desc.open(r, {})
-      local bufnr = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
-      local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      local lines = vim.api.nvim_buf_get_lines(vim.fn.bufnr(desc.OVERVIEW_BUFFER), 0, -1, false)
       assert.are.equal("chore: tidy up", lines[1])
+    end)
+
+    it("gracefully omits id and target when fields are absent", function ()
+      local r = { title = "t", description = "d", source_branch = "feat" }
+      desc.open(r, {})
+      local lines = vim.api.nvim_buf_get_lines(vim.fn.bufnr(desc.OVERVIEW_BUFFER), 0, -1, false)
+      -- no review_id → no "#" prefix on line 2
+      assert.falsy(lines[2]:find("#", 1, true))
+      -- source branch is still shown
+      assert.truthy(lines[2]:find("feat", 1, true))
     end)
   end)
 

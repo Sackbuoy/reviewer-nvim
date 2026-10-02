@@ -488,6 +488,39 @@ impl Review {
         }
     }
 
+    pub fn fetch_approval_status(&self) -> Result<String, String> {
+        match self.platform {
+            Platform::Github => {
+                let id = self.review_id.to_string();
+                let args = ["pr", "view", &id, "--json", "reviewDecision"];
+                let stdout = util::execute_bin(&self.bin, &args)
+                    .map_err(|e| format!("failed to fetch review decision: {}", e))?;
+                let v: Value = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to parse review decision: {}", e))?;
+                Ok(v["reviewDecision"].as_str().unwrap_or("").to_string())
+            }
+            Platform::Gitlab => {
+                let endpoint = format!("projects/:fullpath/merge_requests/{}/approvals", self.review_id);
+                let stdout = util::execute_bin(&self.bin, &["api", &endpoint])
+                    .map_err(|e| format!("failed to fetch approvals: {}", e))?;
+                let v: Value = serde_json::from_str(&stdout)
+                    .map_err(|e| format!("failed to parse approvals: {}", e))?;
+                // `approved` is true whenever all approval *rules* are satisfied,
+                // which includes the trivial case of zero required approvals on an
+                // unprotected branch. Check `approved_by` instead so we only report
+                // APPROVED when at least one person has explicitly clicked Approve.
+                let has_approver = v["approved_by"]
+                    .as_array()
+                    .map_or(false, |a| !a.is_empty());
+                if has_approver {
+                    Ok("APPROVED".to_string())
+                } else {
+                    Ok("UNAPPROVED".to_string())
+                }
+            }
+        }
+    }
+
     pub fn approve(&self) -> Result<(), String> {
         match self.platform {
             Platform::Github => {
@@ -573,6 +606,9 @@ impl LuaUserData for Review {
         });
         methods.add_method("add_comment", |_, this, body: String| {
             this.add_comment(&body).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("fetch_approval_status", |_, this, ()| {
+            this.fetch_approval_status().map_err(LuaError::RuntimeError)
         });
         methods.add_method("approve", |_, this, ()| {
             this.approve().map_err(LuaError::RuntimeError)
