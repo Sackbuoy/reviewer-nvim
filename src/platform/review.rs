@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::platform::{Comment, Discussion, File, FileDiff};
-use crate::platform::diff::parse_unified_diff;
+use crate::platform::diff::{parse_unified_diff, resolve_new_line};
 use crate::platform::util;
 
 /// Deserialize a JSON string-or-null as String, treating null as ""
@@ -381,25 +381,52 @@ impl Review {
                 Ok(v["id"].as_i64().unwrap_or(0).to_string())
             }
             Platform::Gitlab => {
-                let endpoint    = format!("projects/:fullpath/merge_requests/{}/discussions", self.review_id);
-                let body_field  = format!("body={}", body);
-                let base_sha    = format!("position[base_sha]={}", self.diff_base_sha);
-                let head_sha    = format!("position[head_sha]={}", self.head_sha);
-                let start_sha   = format!("position[start_sha]={}", self.diff_start_sha);
-                let new_path    = format!("position[new_path]={}", path);
-                let new_line    = format!("position[new_line]={}", line);
-                let args = [
-                    "api", "--method", "POST", &endpoint,
-                    "-f", &body_field,
-                    "-f", "position[position_type]=text",
-                    "-f", &base_sha,
-                    "-f", &head_sha,
-                    "-f", &start_sha,
-                    "-f", &new_path,
-                    "-f", &new_line,
-                ];
-                let stdout = util::execute_bin(&self.bin, &args)
-                    .map_err(|e| format!("failed to create discussion: {}", e))?;
+                // `glab mr list` does not include diff_refs — fetch from the single-MR
+                // endpoint which always exposes diff_refs.{base,head,start}_sha.
+                let detail_endpoint = format!("projects/:fullpath/merge_requests/{}", self.review_id);
+                let detail_stdout = util::execute_bin(&self.bin, &["api", &detail_endpoint])
+                    .map_err(|e| format!("failed to fetch MR details for diff_refs: {}", e))?;
+                let detail: Value = serde_json::from_str(&detail_stdout)
+                    .map_err(|e| format!("failed to parse MR detail response: {}", e))?;
+                let base_sha  = detail.pointer("/diff_refs/base_sha") .and_then(|v| v.as_str()).unwrap_or("");
+                let head_sha  = detail.pointer("/diff_refs/head_sha") .and_then(|v| v.as_str()).unwrap_or("");
+                let start_sha = detail.pointer("/diff_refs/start_sha").and_then(|v| v.as_str()).unwrap_or("");
+
+                // Parse the local diff to resolve old_line.
+                // GitLab requires old_line alongside new_line for unchanged context lines;
+                // without it the line_code validation fails.
+                let git = "git".to_string();
+                let raw_diff = util::execute_bin(&git, &["diff", &self.target_branch, "--", path])
+                    .map_err(|e| format!("failed to run git diff for line resolution: {}", e))?;
+                let (resolved_new_line, resolved_old_line) = resolve_new_line(&raw_diff, line)
+                    .ok_or_else(|| format!("line {} of {} is not inside a diff hunk and cannot be commented on", line, path))?;
+
+                // Build position object; only include *_line fields that are present.
+                // glab api -f flags don't support nested objects (bracket notation is sent
+                // as literal flat keys), so pipe a proper JSON body via --input -.
+                let mut position = serde_json::json!({
+                    "position_type": "text",
+                    "base_sha":  base_sha,
+                    "head_sha":  head_sha,
+                    "start_sha": start_sha,
+                    "new_path":  path,
+                    "old_path":  path,
+                });
+                if let Some(n) = resolved_new_line {
+                    position["new_line"] = serde_json::json!(n);
+                }
+                if let Some(o) = resolved_old_line {
+                    position["old_line"] = serde_json::json!(o);
+                }
+                let json_body = serde_json::json!({ "body": body, "position": position }).to_string();
+
+                let endpoint = format!("projects/:fullpath/merge_requests/{}/discussions", self.review_id);
+                let stdout = util::execute_bin_with_stdin(
+                    &self.bin,
+                    &["api", "--method", "POST", &endpoint, "--input", "-", "-H", "Content-Type: application/json"],
+                    &json_body,
+                ).map_err(|e| format!("failed to create discussion: {}\nrequest body: {}", e, json_body))?;
+
                 let v: Value = serde_json::from_str(&stdout)
                     .map_err(|e| format!("failed to parse create_discussion response: {}", e))?;
                 Ok(v["id"].as_str().unwrap_or("").to_string())

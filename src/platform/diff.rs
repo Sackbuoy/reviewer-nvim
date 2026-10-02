@@ -295,6 +295,37 @@ fn change_range_old(old: &str, new: &str) -> (i32, i32) {
     (col_start, col_end.max(col_start))
 }
 
+/// Given a raw unified diff and a target new-file line number, returns the
+/// `(new_line, old_line)` pair needed for a GitLab diff-note position:
+///
+/// - Added lines (`+`): `(Some(new_line), None)` — no old counterpart.
+/// - Context lines (` `): `(Some(new_line), Some(old_line))` — GitLab requires
+///   both for unchanged lines or the `line_code` validation fails.
+/// - Returns `None` when the line is not inside any hunk (cannot be commented on).
+pub fn resolve_new_line(diff: &str, target: i32) -> Option<(Option<i32>, Option<i32>)> {
+    let mut new_line: i32 = 0;
+    let mut old_line: i32 = 0;
+
+    for raw in diff.lines() {
+        if raw.starts_with("@@") {
+            if let Some(s) = parse_hunk_new_start(raw) { new_line = s; }
+            if let Some(s) = parse_hunk_old_start(raw) { old_line = s; }
+        } else if raw.starts_with("---") || raw.starts_with("+++") || raw.starts_with('\\') {
+            // skip file headers and "no newline" markers
+        } else if raw.starts_with('+') {
+            if new_line == target { return Some((Some(new_line), None)); }
+            new_line += 1;
+        } else if raw.starts_with('-') {
+            old_line += 1;
+        } else if raw.starts_with(' ') {
+            if new_line == target { return Some((Some(new_line), Some(old_line))); }
+            new_line += 1;
+            old_line += 1;
+        }
+    }
+    None
+}
+
 /// New-file start line from a unified diff hunk header.
 /// "@@ -10,7 +12,9 @@" → Some(12)
 fn parse_hunk_new_start(header: &str) -> Option<i32> {
