@@ -99,7 +99,7 @@ to you in the picker, selecting will jump to that file on the source branch
 
 ## Upcoming work:
 features/improvements:
-- [ ] autofocus change in a file, or maybe just jump to changes in files instead of files?
+- [x] autofocus change in a file, or maybe just jump to changes in files instead of files?
 - [ ] edit/delete comments
 - [ ] indicate status of review somewhere
 - [ ] file/discussion/change preview in telescope window(idk if other pickers support this)
@@ -112,7 +112,7 @@ features/improvements:
 - [ ] multi-line comment support
 
 bugs:
-- [ ] adding new comment on a line currently makes a top-level comment instead
+- [x] adding new comment on a line currently makes a top-level comment instead
    of a discussion on the line(gitlab)
 - [ ] other code nav tools should still show diff highlights, e.g. so LSP jump-to-def
    will show highlighted changes there. right now it only shows it if the user

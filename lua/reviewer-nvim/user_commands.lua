@@ -85,3 +85,18 @@ vim.api.nvim_create_user_command("ReviewApprove", function ()
   require("reviewer-nvim").approve()
 end, {}
 )
+
+vim.api.nvim_create_user_command("ReviewChangeSelect", function ()
+  require("reviewer-nvim").select_review_change()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewChangeNext", function ()
+  require("reviewer-nvim").next_change()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewChangePrev", function ()
+  require("reviewer-nvim").prev_change()
+end, {}
+)

@@ -38,6 +38,13 @@ pub struct FileDiff {
     /// Modified lines: the minimal changed byte range in the OLD file's line.
     /// Rendered as inline DiffText on the target.
     pub old_changed_ranges: Vec<InlineChange>,
+
+    // ── hunk navigation ─────────────────────────────────────────────────────
+    /// New-file start line of each diff hunk (from @@ headers), 1-based.
+    pub hunk_starts: Vec<i32>,
+    /// Optional context text after the second @@ on each hunk header
+    /// (e.g. the enclosing function name). Parallel to `hunk_starts`.
+    pub hunk_contexts: Vec<String>,
 }
 
 impl IntoLua for FileDiff {
@@ -69,11 +76,22 @@ impl IntoLua for FileDiff {
             old_changed.set(i + 1, change)?;
         }
 
+        let hunk_starts_tbl = lua.create_table()?;
+        for (i, line) in self.hunk_starts.iter().enumerate() {
+            hunk_starts_tbl.set(i + 1, *line)?;
+        }
+        let hunk_contexts_tbl = lua.create_table()?;
+        for (i, ctx) in self.hunk_contexts.iter().enumerate() {
+            hunk_contexts_tbl.set(i + 1, ctx.clone())?;
+        }
+
         tbl.set("added_lines", added)?;
         tbl.set("deleted_at", deleted)?;
         tbl.set("changed_ranges", changed)?;
         tbl.set("deleted_lines", deleted_lines)?;
         tbl.set("old_changed_ranges", old_changed)?;
+        tbl.set("hunk_starts", hunk_starts_tbl)?;
+        tbl.set("hunk_contexts", hunk_contexts_tbl)?;
         Ok(LuaValue::Table(tbl))
     }
 }
@@ -97,6 +115,11 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
     let mut new_line: i32 = 0;
     let mut old_line: i32 = 0;
 
+    // Tracks the context text of the current hunk header; consumed (pushed to
+    // hunk_starts/hunk_contexts) on the first actual changed line (+/-) so we
+    // jump to the change itself rather than to the context lines before it.
+    let mut pending_hunk: Option<String> = None;
+
     let mut del_contents: Vec<String> = Vec::new();
     let mut del_old_lines: Vec<i32>   = Vec::new(); // old-file line numbers for each `-`
     let mut del_indicator_line: i32   = 0;
@@ -110,9 +133,14 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
             );
             if let Some(start) = parse_hunk_new_start(line) { new_line = start; }
             if let Some(start) = parse_hunk_old_start(line) { old_line = start; }
+            pending_hunk = Some(parse_hunk_context(line));
         } else if line.starts_with("---") || line.starts_with("+++") || line.starts_with('\\') {
             // file header / "\ No newline at end of file" — skip
         } else if let Some(content) = line.strip_prefix('-') {
+            if let Some(ctx) = pending_hunk.take() {
+                result.hunk_starts.push(new_line);
+                result.hunk_contexts.push(ctx);
+            }
             if !adds.is_empty() && del_contents.is_empty() {
                 flush_block(
                     &mut del_contents, &mut del_old_lines, del_indicator_line,
@@ -126,6 +154,10 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
             del_contents.push(content.to_string());
             old_line += 1;
         } else if let Some(content) = line.strip_prefix('+') {
+            if let Some(ctx) = pending_hunk.take() {
+                result.hunk_starts.push(new_line);
+                result.hunk_contexts.push(ctx);
+            }
             adds.push((new_line, content.to_string()));
             new_line += 1;
         } else if line.starts_with(' ') {
@@ -324,6 +356,16 @@ pub fn resolve_new_line(diff: &str, target: i32) -> Option<(Option<i32>, Option<
         }
     }
     None
+}
+
+/// Optional context text after the second @@ on a hunk header.
+/// "@@ -10,7 +12,9 @@ fn my_func" → "fn my_func"
+fn parse_hunk_context(header: &str) -> String {
+    let rest = header.strip_prefix("@@").unwrap_or("");
+    if let Some(pos) = rest.find("@@") {
+        return rest[pos + 2..].trim().to_string();
+    }
+    String::new()
 }
 
 /// New-file start line from a unified diff hunk header.

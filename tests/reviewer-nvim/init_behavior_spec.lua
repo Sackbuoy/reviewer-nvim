@@ -22,6 +22,7 @@ describe("reviewer-nvim (behaviour)", function ()
   local EMPTY_DIFF = {
     added_lines = {}, deleted_at = {}, changed_ranges = {},
     deleted_lines = {}, old_changed_ranges = {},
+    hunk_starts = {}, hunk_contexts = {},
   }
 
   local function make_review(opts)
@@ -40,6 +41,7 @@ describe("reviewer-nvim (behaviour)", function ()
       get_changed_files = function () return opts.changed_files or {} end,
 
       fetch_file_diff      = function () return EMPTY_DIFF end,
+      fetch_mr_file_diff   = function () return EMPTY_DIFF end,
       get_discussions_map  = function () return opts.discussions_map or {} end,
     }
   end
@@ -94,6 +96,7 @@ describe("reviewer-nvim (behaviour)", function ()
     state.comments    = nil
     state.discussions = nil
     state.files       = nil
+    state.hunk_starts = nil
 
     -- Prevent helpers from hitting the network
     helpers.git_checkout = spy.new(function () end)
@@ -249,6 +252,22 @@ describe("reviewer-nvim (behaviour)", function ()
 
       assert.spy(ind_stub.apply).was_called()
       assert.are.equal("lua/reviewer-nvim/config.lua", ind_stub.apply.calls[1].refs[3])
+    end)
+
+    it("saves hunk_starts from the diff into state", function ()
+      local diff = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {4, 12}, hunk_contexts = {"fn foo", "fn bar"},
+      })
+      local review = make_review()
+      review.fetch_file_diff = function () return diff end
+      M.open_review_file(review, { path = "lua/reviewer-nvim/config.lua" })
+      assert.are.same({4, 12}, state.get_hunk_starts())
+    end)
+
+    it("saves an empty table when the diff has no hunks", function ()
+      local review = make_review()  -- fetch_file_diff returns EMPTY_DIFF (hunk_starts={})
+      M.open_review_file(review, { path = "lua/reviewer-nvim/config.lua" })
+      assert.are.same({}, state.get_hunk_starts())
     end)
   end)
 
@@ -702,6 +721,215 @@ describe("reviewer-nvim (behaviour)", function ()
       state.set(review, nil, nil, nil)
       M.open_file_on_target_branch()
       assert.are.equal(review, tf_stub.open.calls[1].refs[1])
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
+  -- M.next_change() / M.prev_change()
+  -- Navigate by cursor position through hunk_starts stored in state.
+  -- Uses a scratch buffer with 30 numbered lines so cursor ops are always valid.
+  -- -----------------------------------------------------------------------
+
+  describe("M.next_change() / M.prev_change()", function ()
+    local notify_stub
+
+    before_each(function ()
+      notify_stub = stub(vim, "notify")
+      -- scratch buffer with plenty of lines
+      vim.cmd("enew")
+      local lines = {}
+      for i = 1, 30 do lines[i] = "line " .. i end
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    end)
+
+    after_each(function ()
+      notify_stub:revert()
+      vim.cmd("silent! bwipeout!")
+    end)
+
+    -- guards ---
+
+    it("next_change() notifies WARN and does nothing when hunk_starts is empty", function ()
+      state.hunk_starts = {}
+      M.next_change()
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[1].refs[1]:find("no changes", 1, true))
+      assert.are.equal(vim.log.levels.WARN, notify_stub.calls[1].refs[2])
+    end)
+
+    it("prev_change() notifies WARN and does nothing when hunk_starts is empty", function ()
+      state.hunk_starts = {}
+      M.prev_change()
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[1].refs[1]:find("no changes", 1, true))
+    end)
+
+    -- next_change ---
+
+    it("next_change() jumps to the first hunk that is after the cursor", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      M.next_change()
+      assert.are.equal(5, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("next_change() skips hunks at or before the cursor", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 7, 0 })
+      M.next_change()
+      assert.are.equal(10, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("next_change() does not stop on a hunk the cursor is already on", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 5, 0 })
+      M.next_change()
+      assert.are.equal(10, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("next_change() wraps to the first hunk when past the last one", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 25, 0 })
+      M.next_change()
+      assert.are.equal(5, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    -- prev_change ---
+
+    it("prev_change() jumps to the last hunk that is before the cursor", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 15, 0 })
+      M.prev_change()
+      assert.are.equal(10, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("prev_change() does not stop on a hunk the cursor is already on", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 10, 0 })
+      M.prev_change()
+      assert.are.equal(5, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("prev_change() wraps to the last hunk when before the first one", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 3, 0 })
+      M.prev_change()
+      assert.are.equal(20, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("prev_change() wraps to the last hunk when on the first one", function ()
+      state.hunk_starts = {5, 10, 20}
+      vim.api.nvim_win_set_cursor(0, { 5, 0 })
+      M.prev_change()
+      assert.are.equal(20, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
+  -- M.select_review_change()
+  -- -----------------------------------------------------------------------
+
+  describe("M.select_review_change()", function ()
+    local notify_stub
+    local pickers_stub
+
+    before_each(function ()
+      notify_stub  = stub(vim, "notify")
+      pickers_stub = { pick = spy.new(function () end) }
+      package.loaded["reviewer-nvim.pickers"] = pickers_stub
+    end)
+
+    after_each(function ()
+      notify_stub:revert()
+      package.loaded["reviewer-nvim.pickers"] = nil
+    end)
+
+    it("notifies WARN when no active review", function ()
+      state.review = nil
+      M.select_review_change()
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[1].refs[1]:find("no active review", 1, true))
+    end)
+
+    it("notifies WARN when the files list is empty", function ()
+      state.set(make_review(), nil, nil, {})
+      M.select_review_change()
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[1].refs[1]:find("no files", 1, true))
+    end)
+
+    it("notifies WARN when no hunks are found in any file", function ()
+      local review = make_review()  -- fetch_mr_file_diff returns EMPTY_DIFF (hunk_starts={})
+      local files  = { { path = "src/foo.lua", additions = 0, deletions = 0, change_type = "MODIFIED" } }
+      state.set(review, nil, nil, files)
+      M.select_review_change()
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[1].refs[1]:find("no changes found", 1, true))
+    end)
+
+    it("calls pickers.pick when at least one hunk is found", function ()
+      local diff = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {4}, hunk_contexts = {"fn bar"},
+      })
+      local review = make_review()
+      review.fetch_mr_file_diff = function () return diff end
+      local files = { { path = "src/foo.lua", additions = 1, deletions = 0, change_type = "MODIFIED" } }
+      state.set(review, nil, nil, files)
+      M.select_review_change()
+      assert.spy(pickers_stub.pick).was_called()
+    end)
+
+    it("collects all hunks from all files as the items list", function ()
+      local diff_a = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {3, 10}, hunk_contexts = {"fn a", "fn b"},
+      })
+      local diff_b = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {7}, hunk_contexts = {"fn c"},
+      })
+      local review = make_review()
+      review.fetch_mr_file_diff = function (_, path)
+        if path == "src/a.lua" then return diff_a end
+        return diff_b
+      end
+      local files = {
+        { path = "src/a.lua", additions = 2, deletions = 0, change_type = "MODIFIED" },
+        { path = "src/b.lua", additions = 1, deletions = 0, change_type = "MODIFIED" },
+      }
+      state.set(review, nil, nil, files)
+      M.select_review_change()
+      local items = pickers_stub.pick.calls[1].refs[1]
+      assert.are.equal(3, #items)
+      -- order: file a's hunks first, then file b's
+      assert.are.equal(3,  items[1].line)
+      assert.are.equal(10, items[2].line)
+      assert.are.equal(7,  items[3].line)
+    end)
+
+    it("attaches the context string to each item", function ()
+      local diff = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {5}, hunk_contexts = {"fn my_func"},
+      })
+      local review = make_review()
+      review.fetch_mr_file_diff = function () return diff end
+      local files = { { path = "src/foo.lua", additions = 1, deletions = 0, change_type = "MODIFIED" } }
+      state.set(review, nil, nil, files)
+      M.select_review_change()
+      local item = pickers_stub.pick.calls[1].refs[1][1]
+      assert.are.equal("fn my_func", item.context)
+    end)
+
+    it("attaches the file object to each item", function ()
+      local diff = vim.tbl_extend("force", EMPTY_DIFF, {
+        hunk_starts = {5}, hunk_contexts = {""},
+      })
+      local review = make_review()
+      review.fetch_mr_file_diff = function () return diff end
+      local file = { path = "src/foo.lua", additions = 1, deletions = 0, change_type = "MODIFIED" }
+      state.set(review, nil, nil, { file })
+      M.select_review_change()
+      local item = pickers_stub.pick.calls[1].refs[1][1]
+      assert.are.equal(file, item.file)
     end)
   end)
 end)

@@ -169,6 +169,93 @@ function M.open_review_file(review, file)
   local bufnr = vim.api.nvim_get_current_buf()
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, file.path)
+  s.set_hunk_starts(diff.hunk_starts or {})
+end
+
+function M.select_review_change()
+  local r = s.get_review()
+  if not r then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local files = s.get_files()
+  if not files or #files == 0 then
+    vim.notify("reviewer: no files in review", vim.log.levels.WARN)
+    return
+  end
+
+  local changes = {}
+  for _, file_obj in ipairs(files) do
+    local ok, diff = pcall(function() return r:fetch_mr_file_diff(file_obj.path) end)
+    if ok and diff.hunk_starts then
+      for i, hunk_line in ipairs(diff.hunk_starts) do
+        table.insert(changes, {
+          file    = file_obj,
+          line    = hunk_line,
+          context = diff.hunk_contexts and diff.hunk_contexts[i] or "",
+        })
+      end
+    end
+  end
+
+  if #changes == 0 then
+    vim.notify("reviewer: no changes found", vim.log.levels.WARN)
+    return
+  end
+
+  require("reviewer-nvim.pickers").pick(
+    changes,
+    function(selected)
+      M.open_review_file(r, selected.file)
+      vim.api.nvim_win_set_cursor(0, { selected.line, 0 })
+      vim.cmd("normal! zz")
+    end,
+    function(c)
+      local label = c.file.path .. ":" .. tostring(c.line)
+      if c.context ~= "" then
+        label = label .. "  @ " .. c.context
+      end
+      return label
+    end
+  )
+end
+
+function M.next_change()
+  local hunks = s.get_hunk_starts()
+  if #hunks == 0 then
+    vim.notify("reviewer: no changes in current file", vim.log.levels.WARN)
+    return
+  end
+  local cur = vim.api.nvim_win_get_cursor(0)[1]
+  for _, h in ipairs(hunks) do
+    if h > cur then
+      vim.api.nvim_win_set_cursor(0, { h, 0 })
+      vim.cmd("normal! zz")
+      return
+    end
+  end
+  -- wrap to first hunk
+  vim.api.nvim_win_set_cursor(0, { hunks[1], 0 })
+  vim.cmd("normal! zz")
+end
+
+function M.prev_change()
+  local hunks = s.get_hunk_starts()
+  if #hunks == 0 then
+    vim.notify("reviewer: no changes in current file", vim.log.levels.WARN)
+    return
+  end
+  local cur = vim.api.nvim_win_get_cursor(0)[1]
+  for i = #hunks, 1, -1 do
+    if hunks[i] < cur then
+      vim.api.nvim_win_set_cursor(0, { hunks[i], 0 })
+      vim.cmd("normal! zz")
+      return
+    end
+  end
+  -- wrap to last hunk
+  vim.api.nvim_win_set_cursor(0, { hunks[#hunks], 0 })
+  vim.cmd("normal! zz")
 end
 
 function M.open_review_discussion(review, discussion)

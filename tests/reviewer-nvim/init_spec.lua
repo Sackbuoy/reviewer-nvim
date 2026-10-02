@@ -19,6 +19,9 @@ describe("reviewer-nvim", function()
     assert.is_function(mod.prev_file)
     assert.is_function(mod.next_discussion)
     assert.is_function(mod.prev_discussion)
+    assert.is_function(mod.next_change)
+    assert.is_function(mod.prev_change)
+    assert.is_function(mod.select_review_change)
 
     -- Review loading / selection
     assert.is_function(mod.load_review)

@@ -358,6 +358,19 @@ impl Review {
         Ok(parse_unified_diff(&stdout))
     }
 
+    /// Like `fetch_file_diff` but compares the MR branches directly using
+    /// three-dot notation (`target...source`), so the result is independent
+    /// of what the caller has checked out. Used when building the full
+    /// cross-file change list.
+    pub fn fetch_mr_file_diff(&self, file_path: &str) -> Result<FileDiff, String> {
+        let git = "git".to_string();
+        let range = format!("{}...{}", self.target_branch, self.source_branch);
+        let args = ["diff", &range, "--", file_path];
+        let stdout = util::execute_bin(&git, &args)
+            .map_err(|e| format!("failed to run git diff ({}): {}", range, e))?;
+        Ok(parse_unified_diff(&stdout))
+    }
+
     pub fn create_discussion(&self, path: &str, line: i32, body: &str) -> Result<String, String> {
         match self.platform {
             Platform::Github => {
@@ -545,6 +558,9 @@ impl LuaUserData for Review {
         methods.add_method("get_changed_files", |_, this, ()| Ok(this.changed_files.clone()));
         methods.add_method("fetch_file_diff", |_, this, file_path: String| {
             this.fetch_file_diff(&file_path).map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("fetch_mr_file_diff", |_, this, file_path: String| {
+            this.fetch_mr_file_diff(&file_path).map_err(LuaError::RuntimeError)
         });
         methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
             this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)

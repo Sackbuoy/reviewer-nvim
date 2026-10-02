@@ -111,6 +111,31 @@ describe("reviewer-nvim.state", function ()
     end)
   end)
 
+  describe("hunk_starts", function ()
+    before_each(function () reset(s) end)
+
+    it("get_hunk_starts() returns {} (not nil) before anything is set", function ()
+      assert.are.same({}, s.get_hunk_starts())
+    end)
+
+    it("set_hunk_starts() stores values that get_hunk_starts() retrieves", function ()
+      s.set_hunk_starts({3, 10, 20})
+      assert.are.same({3, 10, 20}, s.get_hunk_starts())
+    end)
+
+    it("set_hunk_starts() replaces the previous value on a second call", function ()
+      s.set_hunk_starts({1, 2})
+      s.set_hunk_starts({5, 15})
+      assert.are.same({5, 15}, s.get_hunk_starts())
+    end)
+
+    it("set_hunk_starts({}) stores an empty table, not nil", function ()
+      s.set_hunk_starts({1, 2})
+      s.set_hunk_starts({})
+      assert.are.same({}, s.get_hunk_starts())
+    end)
+  end)
+
   describe("edge cases", function ()
     it("accepts empty tables as valid values", function ()
       s.set({}, {}, {}, {})

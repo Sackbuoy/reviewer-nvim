@@ -23,4 +23,12 @@ function _state.get_files()
   return _state.files
 end
 
+function _state.set_hunk_starts(starts)
+  _state.hunk_starts = starts
+end
+
+function _state.get_hunk_starts()
+  return _state.hunk_starts or {}
+end
+
 return _state
