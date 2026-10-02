@@ -109,6 +109,7 @@ features/improvements:
 - [ ] marking files as viewed or not and allowing picking/iterating through not 
    viewed files OR all changed files
 - [ ] CI status indicator
+- [ ] multi-line comment support
 
 bugs:
 - [ ] adding new comment on a line currently makes a top-level comment instead
