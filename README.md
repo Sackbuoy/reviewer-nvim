@@ -118,3 +118,7 @@ bugs:
    will show highlighted changes there. right now it only shows it if the user
    navigates via the Review* commands. they only seem to work if i have already 
    navigated to that item via a Review Command already
+- [ ] selecting a new review after picking one just brings you back to the current
+   review description instead of starting the new review
+- [ ] top-level comments can only be on one line
+- [ ] newly created discussions don't appear in the interface immediately
