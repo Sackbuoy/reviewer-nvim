@@ -63,6 +63,7 @@ end
 
 local DEL_NS = vim.api.nvim_create_namespace("reviewer_nvim_deleted")
 M.DELETED_BANNER = "✗ DELETED in this review — showing the file as it was on the base branch"
+M.STALE_DELETED_BANNER = "✗ DELETED in this review — but the target branch already deleted it; this branch is behind and needs a rebase"
 
 -- Open a file that the review deletes. The file no longer exists on the source
 -- branch, so show its base-branch contents, every line marked as deleted, with
@@ -77,8 +78,13 @@ function M.open_deleted(review, file_path)
   end
   highlights.apply_target(buf, diff)
   vim.api.nvim_buf_clear_namespace(buf, DEL_NS, 0, -1)
+  local banner = M.DELETED_BANNER
+  if review.target_has_file then
+    local ok_t, has = pcall(function() return review:target_has_file(file_path) end)
+    if ok_t and has == false then banner = M.STALE_DELETED_BANNER end
+  end
   vim.api.nvim_buf_set_extmark(buf, DEL_NS, 0, 0, {
-    virt_lines = { { { M.DELETED_BANNER, "DiagnosticError" } } },
+    virt_lines = { { { banner, "DiagnosticWarn" } } },
     virt_lines_above = true,
   })
   open_buf(buf, nil)

@@ -140,10 +140,37 @@ impl Git {
     ) -> Result<String, String> {
         let source = self.resolve_ref(source_branch, false);
         let base = self.merge_base(target_branch, &source);
-        self.run(&["show", &format!("{}:{}", base, rel_path)]).or_else(|first| {
-            let target = self.resolve_ref(target_branch, true);
-            self.run(&["show", &format!("{}:{}", target, rel_path)]).map_err(|_| first)
-        })
+        let first = match self.run(&["show", &format!("{}:{}", base, rel_path)]) {
+            Ok(s) => return Ok(s),
+            Err(e) => e,
+        };
+        // The target may have moved on (even deleted the file already) and the
+        // source ref may be unavailable locally, so fall back to the last
+        // version of the file before the commit that deleted it.
+        for r in [source.as_str(), "HEAD"] {
+            if let Ok(s) = self.last_version_before_delete(r, rel_path) {
+                return Ok(s);
+            }
+        }
+        let target = self.resolve_ref(target_branch, true);
+        self.run(&["show", &format!("{}:{}", target, rel_path)]).map_err(|_| first)
+    }
+
+    /// Contents of `rel_path` just before the commit (reachable from `rev`)
+    /// that deleted it.
+    pub fn last_version_before_delete(&self, rev: &str, rel_path: &str) -> Result<String, String> {
+        let sha = self.run(&["log", "-n", "1", "--format=%H", "--diff-filter=D", rev, "--", rel_path])?;
+        let sha = sha.trim();
+        if sha.is_empty() {
+            return Err(format!("no commit deleting {} found in {}", rel_path, rev));
+        }
+        self.run(&["show", &format!("{}^:{}", sha, rel_path)])
+    }
+
+    /// Does `rel_path` exist at the tip of the target branch?
+    pub fn target_has_file(&self, target_branch: &str, rel_path: &str) -> bool {
+        let target = self.resolve_ref(target_branch, true);
+        self.run(&["cat-file", "-e", &format!("{}:{}", target, rel_path)]).is_ok()
     }
 
     /// Best-effort refresh of the target branch from the remote. Failure
@@ -273,6 +300,46 @@ mod tests {
         r.git.run(&["rm", "-q", "a.txt"]).unwrap();
         r.git.run(&["commit", "-q", "-m", "delete a"]).unwrap();
         assert_eq!(r.git.show_review_base_file("main", "feature", "a.txt").unwrap(), "1\n2\n3\n");
+    }
+
+    /// main moves on and deletes a.txt itself; feature (branched earlier)
+    /// deletes it too. The review's "deletion" is redundant.
+    fn both_deleted() -> Repo {
+        let r = Repo::new();
+        r.commit("a.txt", "1\n2\n3\n", "base");
+        r.commit("keep.txt", "k\n", "keep");
+        r.git.run(&["checkout", "-q", "-b", "feature"]).unwrap();
+        r.git.run(&["rm", "-q", "a.txt"]).unwrap();
+        r.git.run(&["commit", "-q", "-m", "feature deletes a"]).unwrap();
+        r.git.run(&["checkout", "-q", "main"]).unwrap();
+        r.git.run(&["rm", "-q", "a.txt"]).unwrap();
+        r.git.run(&["commit", "-q", "-m", "main deletes a"]).unwrap();
+        r.git.run(&["checkout", "-q", "feature"]).unwrap();
+        r
+    }
+
+    #[test]
+    fn deleted_file_content_available_when_target_already_deleted_it() {
+        let r = both_deleted();
+        assert_eq!(r.git.show_review_base_file("main", "feature", "a.txt").unwrap(), "1\n2\n3\n");
+        assert!(!r.git.target_has_file("main", "a.txt"));
+        assert!(r.git.target_has_file("main", "keep.txt"));
+    }
+
+    #[test]
+    fn deleted_file_content_available_when_source_ref_is_missing_locally() {
+        let r = both_deleted();
+        // e.g. a fork branch that is not present locally; HEAD has the deletion
+        assert_eq!(
+            r.git.show_review_base_file("main", "not-a-local-branch", "a.txt").unwrap(),
+            "1\n2\n3\n"
+        );
+    }
+
+    #[test]
+    fn last_version_before_delete_errors_for_files_never_deleted() {
+        let r = both_deleted();
+        assert!(r.git.last_version_before_delete("HEAD", "keep.txt").is_err());
     }
 
     #[test]

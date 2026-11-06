@@ -541,6 +541,11 @@ impl Review {
         }
     }
 
+    /// Whether the file still exists at the tip of the target branch.
+    pub fn target_has_file(&self, file_path: &str) -> bool {
+        Git::new().target_has_file(&self.target_branch, file_path)
+    }
+
     pub fn fetch_target_file_content(&self, file_path: &str) -> Result<String, String> {
         let git = "git".to_string();
 
@@ -598,6 +603,7 @@ impl LuaUserData for Review {
         methods.add_method("fetch_mr_file_diff", |_, this, file_path: String| {
             this.fetch_mr_file_diff(&file_path).map_err(LuaError::RuntimeError)
         });
+        methods.add_method("target_has_file", |_, this, file_path: String| Ok(this.target_has_file(&file_path)));
         methods.add_method("refresh_base", |_, this, ()| Ok(this.refresh_base()));
         methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
             this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)

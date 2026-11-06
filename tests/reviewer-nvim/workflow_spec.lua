@@ -525,6 +525,26 @@ describe("reviewer-nvim (workflow)", function ()
       assert.truthy(notify_stub.calls[#notify_stub.calls].vals[1]:find("git show failed", 1, true))
     end)
 
+    it("warns that the branch is stale when the target already deleted the file", function ()
+      local r = load({}, { files = { del } })
+      r.target_has_file = function () return false end
+      local stale = vim.fn.bufnr("reviewer://target/" .. del.path)
+      if stale ~= -1 then vim.api.nvim_buf_delete(stale, { force = true }) end
+      M.open_review_file(r, del)
+      local mark = marker_ns_text(0, "reviewer_nvim_deleted")
+      assert.truthy(mark[4].virt_lines[1][1][1]:find("rebase", 1, true))
+    end)
+
+    it("uses the normal banner when the target still has the file", function ()
+      local r = load({}, { files = { del } })
+      r.target_has_file = function () return true end
+      local stale = vim.fn.bufnr("reviewer://target/" .. del.path)
+      if stale ~= -1 then vim.api.nvim_buf_delete(stale, { force = true }) end
+      M.open_review_file(r, del)
+      local mark = marker_ns_text(0, "reviewer_nvim_deleted")
+      assert.is_nil(mark[4].virt_lines[1][1][1]:find("rebase", 1, true))
+    end)
+
     it("labels deleted files in the picker", function ()
       assert.truthy(M.file_label(del):find("[deleted]", 1, true))
       assert.is_nil(M.file_label({ path = "a", change_type = "MODIFIED" }):find("deleted", 1, true))
