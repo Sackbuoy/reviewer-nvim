@@ -46,6 +46,38 @@ describe("reviewer-nvim.helpers", function ()
       assert.are.equal("https://github.com/u/r.git", url)
     end)
 
+    it("defaults to the configured remote (origin) when GIT_REMOTE is unset", function ()
+      local captured_cmd
+      os.getenv = function (var)
+        if var == "GIT_REMOTE" then return nil end
+        return orig_getenv(var)
+      end
+      io.popen = function (cmd)
+        captured_cmd = cmd
+        return fake_handle("https://example.com/repo.git", true)
+      end
+      helpers.get_git_upstream_url()
+      assert.truthy(captured_cmd:find("remote.origin.url", 1, true))
+    end)
+
+    it("uses config.remote when GIT_REMOTE is unset", function ()
+      local config = require("reviewer-nvim.config")
+      local saved = config.options.remote
+      config.options.remote = "fork"
+      os.getenv = function (var)
+        if var == "GIT_REMOTE" then return nil end
+        return orig_getenv(var)
+      end
+      local captured_cmd
+      io.popen = function (cmd)
+        captured_cmd = cmd
+        return fake_handle("https://example.com/repo.git", true)
+      end
+      helpers.get_git_upstream_url()
+      config.options.remote = saved
+      assert.truthy(captured_cmd:find("remote.fork.url", 1, true))
+    end)
+
     it("uses the value of the GIT_REMOTE environment variable to build the git command", function ()
       local captured_cmd
       os.getenv = function (var)

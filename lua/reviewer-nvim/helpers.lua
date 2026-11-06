@@ -7,6 +7,9 @@ local reviewer_native = require('libreviewer_native')
 -- working directory, or nil + error message on failure.
 function M.get_git_upstream_url()
   local git_remote = os.getenv("GIT_REMOTE")
+  if git_remote == nil or git_remote == "" then
+    git_remote = require("reviewer-nvim.config").options.remote or "origin"
+  end
   local command = "git config --get remote." .. git_remote .. ".url 2>&1"
   local handle = io.popen(command)
   if not handle then

@@ -15,6 +15,7 @@ M.defaults = {
   picker    = "native", -- "telescope" | "fzf-lua" | "native"
   log_level = "info",
   debug     = false,
+  remote    = "origin", -- git remote used to find the forge; $GIT_REMOTE overrides
 
   -- Behaviour
   default_split        = "edit",  -- "edit" | "split" | "vsplit" | "tab"
