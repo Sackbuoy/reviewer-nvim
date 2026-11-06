@@ -37,7 +37,7 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 | `files` | `:ReviewFileSelect` | pick a changed file (✓ = viewed) |
 | `changes` | `:ReviewChangeSelect` | pick an individual hunk across all files |
 | `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
-| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed |
+| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ at the top of the file; `mark_viewed_on_open = true` auto-marks) |
 | `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not yet viewed |
 | `comment` | `:ReviewComment` | open the discussion on this line and start typing |
 | `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line |

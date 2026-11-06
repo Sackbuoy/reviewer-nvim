@@ -138,3 +138,10 @@ describe("reviewer-nvim.config", function ()
     end)
   end)
 end)
+
+describe("reviewer-nvim.config viewed default", function ()
+  it("does not auto-mark files viewed unless asked", function ()
+    package.loaded["reviewer-nvim.config"] = nil
+    assert.is_false(require("reviewer-nvim.config").defaults.mark_viewed_on_open)
+  end)
+end)
