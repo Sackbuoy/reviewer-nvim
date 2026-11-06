@@ -128,6 +128,24 @@ impl Git {
         self.run(&["show", &format!("{}:{}", base, rel_path)])
     }
 
+    /// Like `show_base_file`, but the base is the merge base of target and the
+    /// review's *source* branch, so it is right whatever is checked out (e.g.
+    /// an unrelated branch, or a detached HEAD). Falls back to the target ref
+    /// if the file is missing at that base.
+    pub fn show_review_base_file(
+        &self,
+        target_branch: &str,
+        source_branch: &str,
+        rel_path: &str,
+    ) -> Result<String, String> {
+        let source = self.resolve_ref(source_branch, false);
+        let base = self.merge_base(target_branch, &source);
+        self.run(&["show", &format!("{}:{}", base, rel_path)]).or_else(|first| {
+            let target = self.resolve_ref(target_branch, true);
+            self.run(&["show", &format!("{}:{}", target, rel_path)]).map_err(|_| first)
+        })
+    }
+
     /// Best-effort refresh of the target branch from the remote. Failure
     /// (offline, no remote) is not an error: we just use what we have.
     pub fn fetch_target(&self, target_branch: &str) -> bool {
@@ -233,6 +251,28 @@ mod tests {
         let r = diverged();
         let s = r.git.show_base_file("main", "a.txt").unwrap();
         assert_eq!(s, "1\n2\n3\n");
+    }
+
+    #[test]
+    fn review_base_file_ignores_what_is_checked_out() {
+        let r = diverged();
+        // File deleted on the feature branch; check out an unrelated branch
+        // that never had it at the same state.
+        r.git.run(&["rm", "-q", "a.txt"]).unwrap();
+        r.git.run(&["commit", "-q", "-m", "delete a"]).unwrap();
+        r.git.run(&["checkout", "-q", "--orphan", "unrelated"]).unwrap();
+        r.git.run(&["rm", "-rf", "-q", "--ignore-unmatch", "."]).unwrap();
+        r.commit("z.txt", "z\n", "unrelated root");
+        let s = r.git.show_review_base_file("main", "feature", "a.txt").unwrap();
+        assert_eq!(s, "1\n2\n3\n");
+    }
+
+    #[test]
+    fn review_base_file_works_for_a_file_deleted_in_the_review() {
+        let r = diverged();
+        r.git.run(&["rm", "-q", "a.txt"]).unwrap();
+        r.git.run(&["commit", "-q", "-m", "delete a"]).unwrap();
+        assert_eq!(r.git.show_review_base_file("main", "feature", "a.txt").unwrap(), "1\n2\n3\n");
     }
 
     #[test]

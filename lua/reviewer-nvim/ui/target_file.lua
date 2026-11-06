@@ -19,8 +19,12 @@ local function get_or_create_buf(review, file_path)
     vim.api.nvim_buf_delete(existing, { force = true })
   end
 
-  local content, err = review:fetch_target_file_content(file_path)
-  if err then
+  -- The native call raises on failure (e.g. git error); surface it as a
+  -- notification instead of a stack trace.
+  local ok, content, err = pcall(function() return review:fetch_target_file_content(file_path) end)
+  if not ok then err = content end
+  if err or type(content) ~= "string" then
+    err = err or "no content returned"
     vim.notify("reviewer: " .. err, vim.log.levels.ERROR)
     return nil
   end

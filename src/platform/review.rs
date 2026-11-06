@@ -556,7 +556,7 @@ impl Review {
             .unwrap_or_else(|_| file_path.to_string());
 
         Git::new()
-            .show_base_file(&self.target_branch, &rel_path)
+            .show_review_base_file(&self.target_branch, &self.source_branch, &rel_path)
             .map_err(|e| format!("failed to fetch target branch file: {}", e))
     }
 }

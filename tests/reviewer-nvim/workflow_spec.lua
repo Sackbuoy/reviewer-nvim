@@ -503,6 +503,18 @@ describe("reviewer-nvim (workflow)", function ()
       assert.is_true(viewed.is_viewed(del.path))
     end)
 
+    it("reports a native error as a notification, not an exception", function ()
+      local r = load({}, { files = { del } })
+      r.fetch_target_file_content = function () error("git show failed: bad object") end
+      local stale = vim.fn.bufnr("reviewer://target/" .. del.path)
+      if stale ~= -1 then vim.api.nvim_buf_delete(stale, { force = true }) end
+      local before = vim.api.nvim_get_current_buf()
+      assert.has_no.errors(function () M.open_review_file(r, del) end)
+      assert.stub(notify_stub).was_called()
+      assert.truthy(notify_stub.calls[#notify_stub.calls].vals[1]:find("bad object", 1, true))
+      assert.are.equal(before, vim.api.nvim_get_current_buf())
+    end)
+
     it("labels deleted files in the picker", function ()
       assert.truthy(M.file_label(del):find("[deleted]", 1, true))
       assert.is_nil(M.file_label({ path = "a", change_type = "MODIFIED" }):find("deleted", 1, true))

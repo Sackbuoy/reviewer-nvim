@@ -249,7 +249,7 @@ end
 function M.open_review_file(review, file)
   if file.change_type == "DELETED" then
     -- Nothing to edit on the source branch: show the base version, flagged.
-    target_file.open_deleted(review, file.path)
+    if not target_file.open_deleted(review, file.path) then return end -- error already reported
     s.set_hunk_starts({ 1 })
     nav.file = file_index(file.path) or nav.file
     if config.options.mark_viewed_on_open then viewed.mark(file.path) end
