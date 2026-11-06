@@ -8,6 +8,7 @@ local highlights = require("reviewer-nvim.ui.highlights")
 local indicators = require("reviewer-nvim.ui.indicators")
 local config = require("reviewer-nvim.config")
 local popup = require("reviewer-nvim.ui.popup")
+local viewed = require("reviewer-nvim.viewed")
 
 local function current_file()
   local path = vim.fn.expand("%:.")
@@ -29,8 +30,54 @@ local function with_review_and_file(fn)
 end
 local helpers = require("reviewer-nvim.helpers")
 
+-- Navigation cursors; reset whenever a new review is loaded and kept in sync
+-- with whatever file/discussion the user actually opened (by any route).
+local nav = { file = 0, discussion = 0 }
+
 function M.setup(opts)
   config.setup(opts)
+  require("reviewer-nvim.keymaps").apply(config.options.keymaps)
+end
+
+-- Index of `path` in the review's file list, or nil.
+local function file_index(path)
+  for i, f in ipairs(s.get_files() or {}) do
+    if f.path == path then return i end
+  end
+  return nil
+end
+
+-- Path of `bufnr` relative to the cwd, or nil for non-file buffers.
+local function buf_path(bufnr)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if name == "" or vim.startswith(name, "reviewer://") then return nil end
+  return vim.fn.fnamemodify(name, ":.")
+end
+
+-- Apply diff highlights, discussion indicators and hunk positions to `bufnr`
+-- if it holds a file that belongs to the active review. Runs for every buffer
+-- entry, so jumping via LSP, quickfix, :edit, etc. is decorated too.
+-- Returns true when the buffer was decorated.
+function M.decorate_buffer(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local review = s.get_review()
+  if not review or not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  local path = buf_path(bufnr)
+  if not path or not file_index(path) then return false end
+  local ok, diff = pcall(function() return review:fetch_file_diff(path) end)
+  if not ok or type(diff) ~= "table" then return false end
+  highlights.apply(bufnr, diff)
+  indicators.apply(bufnr, s.get_discussions() or {}, path)
+  s.set_hunk_starts(diff.hunk_starts or {})
+  return true
+end
+
+local function setup_autocmds()
+  local group = vim.api.nvim_create_augroup("ReviewerNvimDecorate", { clear = true })
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost" }, {
+    group = group,
+    callback = function(args) M.decorate_buffer(args.buf) end,
+  })
 end
 
 -- Look up a discussion by file+line.
@@ -59,12 +106,12 @@ end
 local _reply_state = {}
 
 -- discussion may be nil (no existing discussion → create new one on submit)
-local function open_discussion_impl(review, file, line, discussion)
+local function open_discussion_impl(review, file, line, discussion, opts)
   local raw_lines
   if discussion then
     raw_lines = popup.discussion_lines(discussion)
   else
-    raw_lines = { "No discussion on this line.", "Type \"> \" to start one." }
+    raw_lines = { "No discussion on this line.", "Press <CR> to write a comment, <C-s> to submit." }
   end
   local buf = vim.api.nvim_create_buf(false, true) -- unlisted, scratch
   local popup_cfg = config.options.popup
@@ -86,6 +133,8 @@ local function open_discussion_impl(review, file, line, discussion)
   vim.wo[win].wrap = popup_cfg.wrap
 
   _reply_state[buf] = { discussion = discussion, win = win, review = review, file = file, line = line }
+  M._attach_reply_keymaps(buf)
+  if opts and opts.reply then M.start_reply() end
 
   -- q to dismiss explicitly
   vim.keymap.set("n", "q", function()
@@ -114,10 +163,10 @@ local function open_discussion_impl(review, file, line, discussion)
   })
 end
 
-function M.open_discussion(line)
+function M.open_discussion(line, opts)
   with_review_and_file(function (review, file)
     local discussion = find_discussion(file, line)  -- nil → new discussion popup
-    open_discussion_impl(review, file, line, discussion)
+    open_discussion_impl(review, file, line, discussion, opts)
   end)
 end
 
@@ -126,7 +175,7 @@ local function open_discussion_in_split(review, file, line, discussion, split_cm
   if discussion then
     raw_lines = popup.discussion_lines(discussion)
   else
-    raw_lines = { "No discussion on this line.", "Type \"> \" to start one." }
+    raw_lines = { "No discussion on this line.", "Press <CR> to write a comment, <C-s> to submit." }
   end
   local display_lines = popup.compute_size(raw_lines, config.options.popup)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -136,6 +185,7 @@ local function open_discussion_in_split(review, file, line, discussion, split_cm
   vim.api.nvim_win_set_buf(win, buf)
 
   _reply_state[buf] = { discussion = discussion, win = win, review = review, file = file, line = line }
+  M._attach_reply_keymaps(buf)
 
   vim.keymap.set("n", "q", function()
     if vim.api.nvim_win_is_valid(win) then
@@ -164,12 +214,14 @@ function M.open_discussion_vsplit(line)
 end
 
 function M.open_review_file(review, file)
-  local diff = review:fetch_file_diff(file.path)
   vim.cmd("edit " .. file.path)
   local bufnr = vim.api.nvim_get_current_buf()
+  local diff = review:fetch_file_diff(file.path)
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, file.path)
   s.set_hunk_starts(diff.hunk_starts or {})
+  nav.file = file_index(file.path) or nav.file
+  if config.options.mark_viewed_on_open then viewed.mark(file.path) end
 end
 
 function M.select_review_change()
@@ -261,6 +313,11 @@ end
 function M.open_review_discussion(review, discussion)
   local diff = review:fetch_file_diff(discussion.path)
   vim.cmd("edit " .. discussion.path)
+  for i, d in ipairs(s.get_discussions() or {}) do
+    if d == discussion then nav.discussion = i end
+  end
+  nav.file = file_index(discussion.path) or nav.file
+  if config.options.mark_viewed_on_open then viewed.mark(discussion.path) end
   local bufnr = vim.api.nvim_get_current_buf()
   vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
   highlights.apply(bufnr, diff)
@@ -276,6 +333,8 @@ function M.open_review_description(review)
     helpers.git_checkout(review.source_branch)
   end
   desc.open(review, s.get_comments())
+  local ob = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
+  if ob ~= -1 then M._attach_reply_keymaps(ob) end
 end
 
 function M.select_review_file()
@@ -292,13 +351,15 @@ function M.select_review_file()
       M.open_review_file(r, selected)
     end,
     function (f)
-      local added = "0"
-      local deleted = "0"
-      if f.additions ~= nil then added = tostring(f.additions) end
-      if f.deleted ~= nil then deleted = tostring(f.deletions) end
-      return "[+" .. added .. "/-" .. deleted .. "]" .. " " .. f.path
+      return M.file_label(f)
     end
   )
+end
+
+-- Picker/list label for a changed file: "✓ [+12/-3] path".
+function M.file_label(f)
+  local mark = viewed.is_viewed(f.path) and "✓ " or "  "
+  return mark .. "[+" .. tostring(f.additions or 0) .. "/-" .. tostring(f.deletions or 0) .. "] " .. f.path
 end
 
 function M.select_review_discussion()
@@ -329,16 +390,17 @@ function M.list_reviews()
   return reviewer:get_reviews()
 end
 
--- Navigation cursors; reset whenever a new review is loaded
-local nav = { file = 0, discussion = 0 }
-
 function M.load_review(review)
+  -- Best-effort: make sure the diff base reflects the current target branch.
+  if review.refresh_base then pcall(function() review:refresh_base() end) end
   review:set_comments()
   review:set_discussions()
   review:set_changed_files()
   s.set(review, review:get_comments(), review:get_discussions(), review:get_changed_files())
   nav.file = 0
   nav.discussion = 0
+  viewed.reset()
+  setup_autocmds()
 end
 
 local function nav_file(delta)
@@ -384,6 +446,161 @@ function M.prev_discussion()
   nav_discussion(-1)
 end
 
+-- Current file's index in the review file list (nil when not a review file).
+local function current_file_index()
+  local path = buf_path(vim.api.nvim_get_current_buf())
+  return path and file_index(path) or nil
+end
+
+-- Open the first change of files[idx] and put the cursor on it.
+local function open_file_at_first_change(review, idx)
+  local files = s.get_files()
+  M.open_review_file(review, files[idx])
+  local hunks = s.get_hunk_starts()
+  if #hunks > 0 then
+    vim.api.nvim_win_set_cursor(0, { hunks[1], 0 })
+    vim.cmd("normal! zz")
+  end
+end
+
+-- One key to walk the whole review: next change in this file, otherwise the
+-- first change of the next file. Stops (no wrap) at the end of the review.
+function M.next()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local files = s.get_files() or {}
+  local idx = current_file_index()
+  if idx then
+    local cur = vim.api.nvim_win_get_cursor(0)[1]
+    for _, h in ipairs(s.get_hunk_starts()) do
+      if h > cur then
+        vim.api.nvim_win_set_cursor(0, { h, 0 })
+        vim.cmd("normal! zz")
+        return
+      end
+    end
+  end
+  local start = idx or nav.file
+  if start >= #files then
+    vim.notify("reviewer: end of review", vim.log.levels.INFO)
+    return
+  end
+  open_file_at_first_change(review, start + 1)
+end
+
+-- Mirror of next(): previous change, else the last change of the previous file.
+function M.prev()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local idx = current_file_index()
+  if idx then
+    local cur = vim.api.nvim_win_get_cursor(0)[1]
+    local hunks = s.get_hunk_starts()
+    for i = #hunks, 1, -1 do
+      if hunks[i] < cur then
+        vim.api.nvim_win_set_cursor(0, { hunks[i], 0 })
+        vim.cmd("normal! zz")
+        return
+      end
+    end
+  end
+  local start = idx or nav.file
+  if start <= 1 then
+    vim.notify("reviewer: start of review", vim.log.levels.INFO)
+    return
+  end
+  M.open_review_file(review, s.get_files()[start - 1])
+  local hunks = s.get_hunk_starts()
+  if #hunks > 0 then
+    vim.api.nvim_win_set_cursor(0, { hunks[#hunks], 0 })
+    vim.cmd("normal! zz")
+  end
+end
+
+-- Toggle the viewed flag on the current file (or `path` if given).
+function M.toggle_viewed(path)
+  if not s.get_review() then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  path = path or buf_path(vim.api.nvim_get_current_buf())
+  if not path or not file_index(path) then
+    vim.notify("reviewer: current buffer is not a file in this review", vim.log.levels.WARN)
+    return
+  end
+  local now = viewed.toggle(path)
+  local files = s.get_files()
+  vim.notify(string.format("reviewer: %s %s (%d/%d viewed)",
+    path, now and "marked viewed" or "marked unviewed", viewed.count(files), #files))
+end
+
+-- Jump to the next file that has not been viewed yet.
+function M.next_unviewed_file()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  local files = s.get_files() or {}
+  local idx = viewed.next_unviewed(files, current_file_index() or nav.file)
+  if not idx then
+    vim.notify("reviewer: all files viewed ✓", vim.log.levels.INFO)
+    return
+  end
+  open_file_at_first_change(review, idx)
+end
+
+-- Short status string for statuslines: "#42 3/10 viewed 💬 4". Empty when no review.
+function M.statusline()
+  local review = s.get_review()
+  if not review then return "" end
+  local files = s.get_files() or {}
+  local parts = { "#" .. tostring(review.review_id or "?") }
+  table.insert(parts, string.format("%d/%d viewed", viewed.count(files), #files))
+  local nd = #(s.get_discussions() or {})
+  if nd > 0 then table.insert(parts, "💬 " .. nd) end
+  return table.concat(parts, " ")
+end
+
+-- Open (or create) the discussion on the cursor line and start typing a reply.
+function M.comment()
+  local line = vim.api.nvim_win_get_cursor(0)[1]
+  M.open_discussion(line, { reply = true })
+end
+
+-- Add an empty "> " reply line at the end of the current reviewer buffer and
+-- enter insert mode on it.
+function M.start_reply()
+  local buf = vim.api.nvim_get_current_buf()
+  local last = vim.api.nvim_buf_line_count(buf)
+  local lines = vim.api.nvim_buf_get_lines(buf, last - 1, last, false)
+  local at = last
+  if lines[1] and lines[1] ~= "" and not vim.startswith(lines[1], "> ") then
+    vim.api.nvim_buf_set_lines(buf, last, last, false, { "> " })
+    at = last + 1
+  elseif lines[1] == "" then
+    vim.api.nvim_buf_set_lines(buf, last - 1, last, false, { "> " })
+  end
+  vim.api.nvim_win_set_cursor(0, { at, 2 })
+  vim.cmd("startinsert!")
+end
+
+-- Buffer-local keys for buffers where replies are typed.
+function M._attach_reply_keymaps(buf)
+  local o = { buffer = buf, silent = true }
+  vim.keymap.set("n", "<CR>", M.start_reply, vim.tbl_extend("force", o, { desc = "reviewer: reply" }))
+  vim.keymap.set({ "n", "i" }, "<C-s>", function()
+    vim.cmd("stopinsert")
+    M.submit()
+  end, vim.tbl_extend("force", o, { desc = "reviewer: submit" }))
+end
+
 function M.submit()
   local bufnr = vim.api.nvim_get_current_buf()
   local review = s.get_review()
@@ -424,6 +641,10 @@ function M.submit()
         return
       end
       table.insert(reply_entry.discussion.comments, { author = author, body = body })
+      local file_buf = vim.fn.bufnr(reply_entry.file)
+      if file_buf ~= -1 then
+        indicators.apply(file_buf, s.get_discussions() or {}, reply_entry.file)
+      end
       vim.notify("reviewer: reply submitted", vim.log.levels.INFO)
     else
       -- No existing discussion: create a new one on this line
@@ -442,6 +663,10 @@ function M.submit()
       }
       local discussions = s.get_discussions()
       if discussions then table.insert(discussions, new_disc) end
+      local file_buf = vim.fn.bufnr(reply_entry.file)
+      if file_buf ~= -1 and discussions then
+        indicators.apply(file_buf, discussions, reply_entry.file)
+      end
       vim.notify("reviewer: discussion created", vim.log.levels.INFO)
     end
 

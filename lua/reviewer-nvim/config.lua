@@ -22,6 +22,12 @@ M.defaults = {
   checkout_on_load     = true,    -- git checkout source branch when a review is loaded
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
 
+  mark_viewed_on_open  = true,    -- opening a file through the plugin marks it viewed
+
+  -- Optional global keymaps, e.g. { next = "]r", toggle_viewed = "<leader>rv" }.
+  -- See lua/reviewer-nvim/keymaps.lua for the list of actions. Off by default.
+  keymaps = nil,
+
   -- Discussion popup window
   popup = {
     max_width  = 80,
