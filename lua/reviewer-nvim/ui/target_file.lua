@@ -24,7 +24,8 @@ local function get_or_create_buf(review, file_path)
   local ok, content, err = pcall(function() return review:fetch_target_file_content(file_path) end)
   if not ok then err = content end
   if err or type(content) ~= "string" then
-    err = err or "no content returned"
+    -- mlua raises error objects (userdata), not strings
+    err = err and tostring(err) or "no content returned"
     vim.notify("reviewer: " .. err, vim.log.levels.ERROR)
     return nil
   end

@@ -515,6 +515,16 @@ describe("reviewer-nvim (workflow)", function ()
       assert.are.equal(before, vim.api.nvim_get_current_buf())
     end)
 
+    it("handles error objects that are not strings (mlua raises userdata-like errors)", function ()
+      local r = load({}, { files = { del } })
+      local err_obj = setmetatable({}, { __tostring = function () return "runtime error: git show failed" end })
+      r.fetch_target_file_content = function () error(err_obj) end
+      local stale = vim.fn.bufnr("reviewer://target/" .. del.path)
+      if stale ~= -1 then vim.api.nvim_buf_delete(stale, { force = true }) end
+      assert.has_no.errors(function () M.open_review_file(r, del) end)
+      assert.truthy(notify_stub.calls[#notify_stub.calls].vals[1]:find("git show failed", 1, true))
+    end)
+
     it("labels deleted files in the picker", function ()
       assert.truthy(M.file_label(del):find("[deleted]", 1, true))
       assert.is_nil(M.file_label({ path = "a", change_type = "MODIFIED" }):find("deleted", 1, true))
