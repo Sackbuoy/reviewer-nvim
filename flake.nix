@@ -38,6 +38,8 @@
 
         nativeBuildInputs = [pkgs.pkg-config];
         buildInputs = [pkgs.luajit];
+        # cargo tests create throwaway git repos
+        nativeCheckInputs = [pkgs.git];
 
         env.RUSTFLAGS =
           pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin
@@ -165,6 +167,7 @@
           rustToolchain
 
           pkgs.neovim
+          pkgs.git
 
           pkgs.luajit
           pkgs.luajitPackages.busted

@@ -1,6 +1,8 @@
 pub mod review;
 pub use review::Review;
 
+pub mod git;
+
 pub mod diff;
 pub use diff::FileDiff;
 

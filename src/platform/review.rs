@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::platform::{Comment, Discussion, File, FileDiff};
 use crate::platform::diff::{parse_unified_diff, resolve_new_line};
+use crate::platform::git::Git;
 use crate::platform::util;
 
 /// Deserialize a JSON string-or-null as String, treating null as ""
@@ -353,25 +354,24 @@ impl Review {
         &self.changed_files
     }
 
+    /// Diff of the working tree against the review base (merge base of the
+    /// target branch and HEAD).
     pub fn fetch_file_diff(&self, file_path: &str) -> Result<FileDiff, String> {
-        let git = "git".to_string();
-        let args = ["diff", &self.target_branch, "--", file_path];
-        let stdout = util::execute_bin(&git, &args)
-            .map_err(|e| format!("failed to run git diff: {}", e))?;
+        let stdout = Git::new().diff_worktree(&self.target_branch, file_path)?;
         Ok(parse_unified_diff(&stdout))
     }
 
-    /// Like `fetch_file_diff` but compares the MR branches directly using
-    /// three-dot notation (`target...source`), so the result is independent
-    /// of what the caller has checked out. Used when building the full
-    /// cross-file change list.
+    /// Like `fetch_file_diff` but compares the review's branches directly
+    /// (merge-base..source), so the result is independent of what the caller
+    /// has checked out. Used when building the full cross-file change list.
     pub fn fetch_mr_file_diff(&self, file_path: &str) -> Result<FileDiff, String> {
-        let git = "git".to_string();
-        let range = format!("{}...{}", self.target_branch, self.source_branch);
-        let args = ["diff", &range, "--", file_path];
-        let stdout = util::execute_bin(&git, &args)
-            .map_err(|e| format!("failed to run git diff ({}): {}", range, e))?;
+        let stdout = Git::new().diff_review(&self.target_branch, &self.source_branch, file_path)?;
         Ok(parse_unified_diff(&stdout))
+    }
+
+    /// Best-effort refresh of the target branch so the base is current.
+    pub fn refresh_base(&self) -> bool {
+        Git::new().fetch_target(&self.target_branch)
     }
 
     pub fn create_discussion(&self, path: &str, line: i32, body: &str) -> Result<String, String> {
@@ -411,8 +411,8 @@ impl Review {
                 // Parse the local diff to resolve old_line.
                 // GitLab requires old_line alongside new_line for unchanged context lines;
                 // without it the line_code validation fails.
-                let git = "git".to_string();
-                let raw_diff = util::execute_bin(&git, &["diff", &self.target_branch, "--", path])
+                let raw_diff = Git::new()
+                    .diff_worktree(&self.target_branch, path)
                     .map_err(|e| format!("failed to run git diff for line resolution: {}", e))?;
                 let (resolved_new_line, resolved_old_line) = resolve_new_line(&raw_diff, line)
                     .ok_or_else(|| format!("line {} of {} is not inside a diff hunk and cannot be commented on", line, path))?;
@@ -555,9 +555,8 @@ impl Review {
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|_| file_path.to_string());
 
-        let ref_path = format!("{}:{}", self.target_branch, rel_path);
-        let args = ["show", &ref_path];
-        util::execute_bin(&git, &args)
+        Git::new()
+            .show_base_file(&self.target_branch, &rel_path)
             .map_err(|e| format!("failed to fetch target branch file: {}", e))
     }
 }
@@ -599,6 +598,7 @@ impl LuaUserData for Review {
         methods.add_method("fetch_mr_file_diff", |_, this, file_path: String| {
             this.fetch_mr_file_diff(&file_path).map_err(LuaError::RuntimeError)
         });
+        methods.add_method("refresh_base", |_, this, ()| Ok(this.refresh_base()));
         methods.add_method("fetch_target_file_content", |_, this, file_path: String| {
             this.fetch_target_file_content(&file_path).map_err(LuaError::RuntimeError)
         });
