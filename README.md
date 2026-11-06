@@ -64,6 +64,10 @@ require("reviewer-nvim").setup({
 Available actions are listed in [keymaps.lua](./lua/reviewer-nvim/keymaps.lua).
 See also [recommended-keybinds.md](./recommended-keybinds.md).
 
+Deleted files open their base-branch contents (all lines marked deleted) with a
+`✗ DELETED` banner above line 1 instead of a blank buffer; the file picker
+labels them `[deleted]`.
+
 ## What is diffed
 Diffs are computed against the **merge base** of the review's target branch
 (preferring the remote-tracking `origin/<target>`) and your checkout, which is

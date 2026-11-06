@@ -56,6 +56,30 @@ local function open_with_diff(review, file_path, open_cmd)
   open_buf(buf, open_cmd)
 end
 
+local DEL_NS = vim.api.nvim_create_namespace("reviewer_nvim_deleted")
+M.DELETED_BANNER = "✗ DELETED in this review — showing the file as it was on the base branch"
+
+-- Open a file that the review deletes. The file no longer exists on the source
+-- branch, so show its base-branch contents, every line marked as deleted, with
+-- a banner above the first line. Uses the branch-to-branch diff so the result
+-- does not depend on what is checked out. Returns the diff (or nil on failure).
+function M.open_deleted(review, file_path)
+  local buf = get_or_create_buf(review, file_path)
+  if not buf then return nil end
+  local ok, diff = pcall(function() return review:fetch_mr_file_diff(file_path) end)
+  if not ok or type(diff) ~= "table" then
+    diff = { deleted_lines = {}, old_changed_ranges = {}, hunk_starts = {}, hunk_contexts = {} }
+  end
+  highlights.apply_target(buf, diff)
+  vim.api.nvim_buf_clear_namespace(buf, DEL_NS, 0, -1)
+  vim.api.nvim_buf_set_extmark(buf, DEL_NS, 0, 0, {
+    virt_lines = { { { M.DELETED_BANNER, "DiagnosticError" } } },
+    virt_lines_above = true,
+  })
+  open_buf(buf, nil)
+  return diff
+end
+
 function M.open(review, file_path)
   open_with_diff(review, file_path, nil)
 end

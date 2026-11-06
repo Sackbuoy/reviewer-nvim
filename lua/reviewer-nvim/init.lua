@@ -247,6 +247,15 @@ function M.open_discussion_vsplit(line)
 end
 
 function M.open_review_file(review, file)
+  if file.change_type == "DELETED" then
+    -- Nothing to edit on the source branch: show the base version, flagged.
+    target_file.open_deleted(review, file.path)
+    s.set_hunk_starts({ 1 })
+    nav.file = file_index(file.path) or nav.file
+    if config.options.mark_viewed_on_open then viewed.mark(file.path) end
+    refresh_viewed_marker(vim.api.nvim_get_current_buf(), file.path)
+    return
+  end
   vim.cmd("edit " .. file.path)
   local bufnr = vim.api.nvim_get_current_buf()
   local diff = review:fetch_file_diff(file.path)
@@ -393,7 +402,8 @@ end
 -- Picker/list label for a changed file: "✓ [+12/-3] path".
 function M.file_label(f)
   local mark = viewed.is_viewed(f.path) and "✓ " or "  "
-  return mark .. "[+" .. tostring(f.additions or 0) .. "/-" .. tostring(f.deletions or 0) .. "] " .. f.path
+  local deleted = f.change_type == "DELETED" and "[deleted] " or ""
+  return mark .. deleted .. "[+" .. tostring(f.additions or 0) .. "/-" .. tostring(f.deletions or 0) .. "] " .. f.path
 end
 
 function M.select_review_discussion()
@@ -563,7 +573,10 @@ function M.toggle_viewed(path)
     vim.notify("reviewer: no active review", vim.log.levels.WARN)
     return
   end
-  path = path or buf_path(vim.api.nvim_get_current_buf())
+  if not path then
+    local name = vim.api.nvim_buf_get_name(0)
+    path = name:match("^reviewer://target/(.+)$") or buf_path(vim.api.nvim_get_current_buf())
+  end
   if not path or not file_index(path) then
     vim.notify("reviewer: current buffer is not a file in this review", vim.log.levels.WARN)
     return

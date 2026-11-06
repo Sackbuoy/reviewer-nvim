@@ -30,6 +30,7 @@ describe("reviewer-nvim (workflow)", function ()
       get_discussions_map = function () return {} end,
       fetch_file_diff = function (_, path) return diffs[path] or diff_with({}) end,
       fetch_mr_file_diff = function (_, path) return diffs[path] or diff_with({}) end,
+      fetch_target_file_content = function () return "old1\nold2\nold3" end,
       refresh_base = spy.new(function () return true end),
     }
     return r
@@ -49,6 +50,7 @@ describe("reviewer-nvim (workflow)", function ()
     package.loaded["reviewer-nvim.ui.highlights"] = hl_stub
     package.loaded["reviewer-nvim.ui.indicators"] = ind_stub
     package.loaded["reviewer-nvim.viewed"] = nil
+    package.loaded["reviewer-nvim.ui.target_file"] = nil
     package.loaded["reviewer-nvim"] = nil
     M = require("reviewer-nvim")
     viewed = require("reviewer-nvim.viewed")
@@ -450,6 +452,73 @@ describe("reviewer-nvim (workflow)", function ()
       assert.has_no.errors(function () M.next_change() end)
       assert.is_true(vim.api.nvim_win_get_cursor(0)[1] <= vim.api.nvim_buf_line_count(0))
       assert.is_true(n >= 0)
+    end)
+  end)
+
+  describe("deleted files", function ()
+    local del = { path = "gone/old.lua", change_type = "DELETED", additions = 0, deletions = 3 }
+    local function marker_ns_text(buf, nsname)
+      local ns = vim.api.nvim_get_namespaces()[nsname]
+      local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+      return marks[1]
+    end
+
+    it("opens the base version instead of a blank buffer", function ()
+      local r = load({}, { files = { del } })
+      M.open_review_file(r, del)
+      local buf = vim.api.nvim_get_current_buf()
+      assert.are.equal("reviewer://target/gone/old.lua", vim.api.nvim_buf_get_name(buf))
+      assert.same({ "old1", "old2", "old3" }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    end)
+
+    it("shows a DELETED banner above the first line", function ()
+      local r = load({}, { files = { del } })
+      M.open_review_file(r, del)
+      local mark = marker_ns_text(0, "reviewer_nvim_deleted")
+      assert.is_not_nil(mark)
+      assert.truthy(mark[4].virt_lines[1][1][1]:find("DELETED", 1, true))
+      assert.is_true(mark[4].virt_lines_above)
+    end)
+
+    it("marks deleted lines using the branch-to-branch diff", function ()
+      local r = load({}, { files = { del } })
+      local used
+      r.fetch_mr_file_diff = function () used = true; return { deleted_lines = { 1, 2, 3 }, old_changed_ranges = {}, hunk_starts = {}, hunk_contexts = {} } end
+      M.open_review_file(r, del)
+      assert.is_true(used)
+      assert.spy(hl_stub.apply_target).was_called()
+    end)
+
+    it("still opens when the diff cannot be fetched", function ()
+      local r = load({}, { files = { del } })
+      r.fetch_mr_file_diff = function () error("boom") end
+      assert.has_no.errors(function () M.open_review_file(r, del) end)
+    end)
+
+    it("lets the user toggle viewed on the deleted file buffer", function ()
+      require("reviewer-nvim.config").options.mark_viewed_on_open = false
+      local r = load({}, { files = { del } })
+      M.open_review_file(r, del)
+      M.toggle_viewed()
+      assert.is_true(viewed.is_viewed(del.path))
+    end)
+
+    it("labels deleted files in the picker", function ()
+      assert.truthy(M.file_label(del):find("[deleted]", 1, true))
+      assert.is_nil(M.file_label({ path = "a", change_type = "MODIFIED" }):find("deleted", 1, true))
+    end)
+
+    it("gives a deleted file a change stop so next/prev can land on it", function ()
+      local r = load({}, { files = { del } })
+      M.open_review_file(r, del)
+      assert.same({ 1 }, state.get_hunk_starts())
+    end)
+
+    it("does not try to :edit the missing path", function ()
+      local r = load({}, { files = { del } })
+      local before = vim.fn.bufnr("gone/old.lua")
+      M.open_review_file(r, del)
+      assert.are.equal(before, vim.fn.bufnr("gone/old.lua"))
     end)
   end)
 end)
