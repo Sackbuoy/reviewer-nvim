@@ -9,6 +9,7 @@ local indicators = require("reviewer-nvim.ui.indicators")
 local config = require("reviewer-nvim.config")
 local popup = require("reviewer-nvim.ui.popup")
 local viewed = require("reviewer-nvim.viewed")
+local viewed_marker = require("reviewer-nvim.ui.viewed_marker")
 
 local function current_file()
   local path = vim.fn.expand("%:.")
@@ -39,6 +40,13 @@ function M.setup(opts)
   require("reviewer-nvim.keymaps").apply(config.options.keymaps)
 end
 
+-- Move the cursor to `line`, clamped to the buffer (a pure deletion at the end
+-- of a file reports a line past the last one).
+local function goto_line(line)
+  local last = vim.api.nvim_buf_line_count(0)
+  vim.api.nvim_win_set_cursor(0, { math.max(1, math.min(line, last)), 0 })
+end
+
 -- Index of `path` in the review's file list, or nil.
 local function file_index(path)
   for i, f in ipairs(s.get_files() or {}) do
@@ -47,11 +55,32 @@ local function file_index(path)
   return nil
 end
 
--- Path of `bufnr` relative to the cwd, or nil for non-file buffers.
+local root_cache = {} -- dir -> git toplevel (or false); avoids a spawn per BufEnter
+
+-- Path of `bufnr` as the review lists it (repo-root relative), or nil for
+-- non-file buffers. Tries cwd-relative first, then repo-root-relative so it
+-- also works when nvim's cwd is a subdirectory of the repo.
 local function buf_path(bufnr)
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" or vim.startswith(name, "reviewer://") then return nil end
-  return vim.fn.fnamemodify(name, ":.")
+  local rel = vim.fn.fnamemodify(name, ":.")
+  if file_index(rel) then return rel end
+  local dir = vim.fn.fnamemodify(name, ":h")
+  local root = root_cache[dir]
+  if root == nil then
+    local out = vim.fn.systemlist({ "git", "-C", dir, "rev-parse", "--show-toplevel" })
+    root = vim.v.shell_error == 0 and out[1] or false
+    root_cache[dir] = root
+  end
+  if root and vim.startswith(name, root .. "/") then
+    local from_root = name:sub(#root + 2)
+    if file_index(from_root) then return from_root end
+  end
+  return rel
+end
+
+local function refresh_viewed_marker(bufnr, path)
+  viewed_marker.apply(bufnr, viewed.is_viewed(path))
 end
 
 -- Apply diff highlights, discussion indicators and hunk positions to `bufnr`
@@ -63,12 +92,16 @@ function M.decorate_buffer(bufnr)
   local review = s.get_review()
   if not review or not vim.api.nvim_buf_is_valid(bufnr) then return false end
   local path = buf_path(bufnr)
-  if not path or not file_index(path) then return false end
+  if not path or not file_index(path) then
+    if path then viewed_marker.clear(bufnr) end -- stale marker from a previous review
+    return false
+  end
   local ok, diff = pcall(function() return review:fetch_file_diff(path) end)
   if not ok or type(diff) ~= "table" then return false end
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, path)
   s.set_hunk_starts(diff.hunk_starts or {})
+  refresh_viewed_marker(bufnr, path)
   return true
 end
 
@@ -222,6 +255,7 @@ function M.open_review_file(review, file)
   s.set_hunk_starts(diff.hunk_starts or {})
   nav.file = file_index(file.path) or nav.file
   if config.options.mark_viewed_on_open then viewed.mark(file.path) end
+  refresh_viewed_marker(bufnr, file.path)
 end
 
 function M.select_review_change()
@@ -259,7 +293,7 @@ function M.select_review_change()
     changes,
     function(selected)
       M.open_review_file(r, selected.file)
-      vim.api.nvim_win_set_cursor(0, { selected.line, 0 })
+      goto_line(selected.line)
       vim.cmd("normal! zz")
     end,
     function(c)
@@ -281,13 +315,13 @@ function M.next_change()
   local cur = vim.api.nvim_win_get_cursor(0)[1]
   for _, h in ipairs(hunks) do
     if h > cur then
-      vim.api.nvim_win_set_cursor(0, { h, 0 })
+      goto_line(h)
       vim.cmd("normal! zz")
       return
     end
   end
   -- wrap to first hunk
-  vim.api.nvim_win_set_cursor(0, { hunks[1], 0 })
+  goto_line(hunks[1])
   vim.cmd("normal! zz")
 end
 
@@ -300,13 +334,13 @@ function M.prev_change()
   local cur = vim.api.nvim_win_get_cursor(0)[1]
   for i = #hunks, 1, -1 do
     if hunks[i] < cur then
-      vim.api.nvim_win_set_cursor(0, { hunks[i], 0 })
+      goto_line(hunks[i])
       vim.cmd("normal! zz")
       return
     end
   end
   -- wrap to last hunk
-  vim.api.nvim_win_set_cursor(0, { hunks[#hunks], 0 })
+  goto_line(hunks[#hunks])
   vim.cmd("normal! zz")
 end
 
@@ -319,7 +353,7 @@ function M.open_review_discussion(review, discussion)
   nav.file = file_index(discussion.path) or nav.file
   if config.options.mark_viewed_on_open then viewed.mark(discussion.path) end
   local bufnr = vim.api.nvim_get_current_buf()
-  vim.api.nvim_win_set_cursor(0, { discussion.line, 0 })
+  goto_line(discussion.line)
   highlights.apply(bufnr, diff)
   indicators.apply(bufnr, s.get_discussions() or {}, discussion.path)
   if config.options.auto_show_discussion then
@@ -458,7 +492,7 @@ local function open_file_at_first_change(review, idx)
   M.open_review_file(review, files[idx])
   local hunks = s.get_hunk_starts()
   if #hunks > 0 then
-    vim.api.nvim_win_set_cursor(0, { hunks[1], 0 })
+    goto_line(hunks[1])
     vim.cmd("normal! zz")
   end
 end
@@ -477,7 +511,7 @@ function M.next()
     local cur = vim.api.nvim_win_get_cursor(0)[1]
     for _, h in ipairs(s.get_hunk_starts()) do
       if h > cur then
-        vim.api.nvim_win_set_cursor(0, { h, 0 })
+        goto_line(h)
         vim.cmd("normal! zz")
         return
       end
@@ -504,7 +538,7 @@ function M.prev()
     local hunks = s.get_hunk_starts()
     for i = #hunks, 1, -1 do
       if hunks[i] < cur then
-        vim.api.nvim_win_set_cursor(0, { hunks[i], 0 })
+        goto_line(hunks[i])
         vim.cmd("normal! zz")
         return
       end
@@ -518,7 +552,7 @@ function M.prev()
   M.open_review_file(review, s.get_files()[start - 1])
   local hunks = s.get_hunk_starts()
   if #hunks > 0 then
-    vim.api.nvim_win_set_cursor(0, { hunks[#hunks], 0 })
+    goto_line(hunks[#hunks])
     vim.cmd("normal! zz")
   end
 end
@@ -535,6 +569,7 @@ function M.toggle_viewed(path)
     return
   end
   local now = viewed.toggle(path)
+  refresh_viewed_marker(vim.api.nvim_get_current_buf(), path)
   local files = s.get_files()
   vim.notify(string.format("reviewer: %s %s (%d/%d viewed)",
     path, now and "marked viewed" or "marked unviewed", viewed.count(files), #files))
@@ -563,6 +598,10 @@ function M.statusline()
   local files = s.get_files() or {}
   local parts = { "#" .. tostring(review.review_id or "?") }
   table.insert(parts, string.format("%d/%d viewed", viewed.count(files), #files))
+  local cur = buf_path(vim.api.nvim_get_current_buf())
+  if cur and file_index(cur) then
+    table.insert(parts, viewed.is_viewed(cur) and "✓" or "○")
+  end
   local nd = #(s.get_discussions() or {})
   if nd > 0 then table.insert(parts, "💬 " .. nd) end
   return table.concat(parts, " ")
