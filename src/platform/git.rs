@@ -167,6 +167,14 @@ impl Git {
         self.run(&["show", &format!("{}^:{}", sha, rel_path)])
     }
 
+    /// Does `rel_path` exist at the review base (merge base of target and
+    /// source)? False for files the review adds.
+    pub fn base_has_file(&self, target_branch: &str, source_branch: &str, rel_path: &str) -> bool {
+        let source = self.resolve_ref(source_branch, false);
+        let base = self.merge_base(target_branch, &source);
+        self.run(&["cat-file", "-e", &format!("{}:{}", base, rel_path)]).is_ok()
+    }
+
     /// Does `rel_path` exist at the tip of the target branch?
     pub fn target_has_file(&self, target_branch: &str, rel_path: &str) -> bool {
         let target = self.resolve_ref(target_branch, true);
@@ -340,6 +348,16 @@ mod tests {
     fn last_version_before_delete_errors_for_files_never_deleted() {
         let r = both_deleted();
         assert!(r.git.last_version_before_delete("HEAD", "keep.txt").is_err());
+    }
+
+    #[test]
+    fn base_has_file_is_false_for_files_added_by_the_review() {
+        let r = diverged();
+        r.git.run(&["checkout", "-q", "feature"]).unwrap();
+        r.commit("new.txt", "n\n", "add new");
+        assert!(!r.git.base_has_file("main", "feature", "new.txt"));
+        assert!(r.git.base_has_file("main", "feature", "a.txt"));
+        assert!(r.git.show_review_base_file("main", "feature", "new.txt").is_err());
     }
 
     #[test]

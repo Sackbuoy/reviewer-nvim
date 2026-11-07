@@ -23,6 +23,14 @@ local function get_or_create_buf(review, file_path)
   -- notification instead of a stack trace.
   local ok, content, err = pcall(function() return review:fetch_target_file_content(file_path) end)
   if not ok then err = content end
+  local is_new = false
+  if (err or type(content) ~= "string") and review.base_has_file then
+    -- A file the review adds has no base version: that is not an error.
+    local okh, has = pcall(function() return review:base_has_file(file_path) end)
+    if okh and has == false then
+      content, err, is_new = "", nil, true
+    end
+  end
   if err or type(content) ~= "string" then
     -- mlua raises error objects (userdata), not strings
     err = err and tostring(err) or "no content returned"
@@ -40,6 +48,13 @@ local function get_or_create_buf(review, file_path)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = vim.filetype.match({ filename = file_path }) or ""
+
+  if is_new then
+    vim.api.nvim_buf_set_extmark(buf, vim.api.nvim_create_namespace("reviewer_nvim_newfile"), 0, 0, {
+      virt_lines = { { { M.NEW_FILE_BANNER, "DiagnosticInfo" } } },
+      virt_lines_above = true,
+    })
+  end
 
   return buf
 end
@@ -62,6 +77,7 @@ local function open_with_diff(review, file_path, open_cmd)
 end
 
 local DEL_NS = vim.api.nvim_create_namespace("reviewer_nvim_deleted")
+M.NEW_FILE_BANNER = "✚ NEW FILE — it does not exist on the base branch, so there is no base version to show"
 M.DELETED_BANNER = "✗ DELETED in this review — showing the file as it was on the base branch"
 M.STALE_DELETED_BANNER = "✗ DELETED in this review — but the target branch already deleted it; this branch is behind and needs a rebase"
 

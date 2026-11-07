@@ -330,4 +330,59 @@ describe("reviewer-nvim.ui.target_file", function ()
       assert.are.equal(BUF_NAME, vim.fn.bufname(vim.api.nvim_win_get_buf(0)))
     end)
   end)
+
+  describe("files that do not exist on the base branch", function ()
+    local function new_file_review(has_file)
+      return {
+        fetch_target_file_content = function () error("git show failed: path does not exist in base") end,
+        base_has_file             = function () return has_file end,
+        fetch_file_diff           = spy.new(function () return EMPTY_DIFF end),
+      }
+    end
+
+    local function banner(buf)
+      local ns = vim.api.nvim_get_namespaces()["reviewer_nvim_newfile"]
+      local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+      return marks[1] and marks[1][4].virt_lines[1][1][1]
+    end
+
+    it("opens an empty buffer with a NEW FILE banner instead of erroring", function ()
+      local n = stub(vim, "notify")
+      assert.has_no.errors(function () tf.open(new_file_review(false), FILE) end)
+      assert.stub(n).was_not_called()
+      local buf = vim.api.nvim_get_current_buf()
+      assert.are.equal(BUF_NAME, vim.api.nvim_buf_get_name(buf))
+      assert.same({ "" }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+      assert.truthy(banner(buf):find("NEW FILE", 1, true))
+      n:revert()
+    end)
+
+    it("works for vsplit, split and tab too", function ()
+      for _, opener in ipairs({ "open_vsplit", "open_split", "open_tab" }) do
+        local existing = vim.fn.bufnr(BUF_NAME)
+        if existing ~= -1 then vim.api.nvim_buf_delete(existing, { force = true }) end
+        assert.has_no.errors(function () tf[opener](new_file_review(false), FILE) end)
+        assert.truthy(banner(vim.api.nvim_get_current_buf()))
+        vim.cmd("silent! tabonly")
+        vim.cmd("silent! only")
+      end
+    end)
+
+    it("still reports a genuine error when the base does have the file", function ()
+      local n = stub(vim, "notify")
+      tf.open(new_file_review(true), FILE)
+      assert.stub(n).was_called()
+      assert.truthy(n.calls[1].vals[1]:find("path does not exist in base", 1, true))
+      n:revert()
+    end)
+
+    it("reports the error when the review cannot tell whether the base has the file", function ()
+      local n = stub(vim, "notify")
+      local r = new_file_review(false)
+      r.base_has_file = nil
+      tf.open(r, FILE)
+      assert.stub(n).was_called()
+      n:revert()
+    end)
+  end)
 end)
