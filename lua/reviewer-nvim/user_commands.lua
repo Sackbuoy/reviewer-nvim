@@ -100,3 +100,72 @@ vim.api.nvim_create_user_command("ReviewChangePrev", function ()
   require("reviewer-nvim").prev_change()
 end, {}
 )
+
+vim.api.nvim_create_user_command("ReviewNext", function ()
+  require("reviewer-nvim").next()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewPrev", function ()
+  require("reviewer-nvim").prev()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewFileViewed", function ()
+  require("reviewer-nvim").toggle_viewed()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewFileNextUnviewed", function ()
+  require("reviewer-nvim").next_unviewed_file()
+end, {}
+)
+
+vim.api.nvim_create_user_command("ReviewComment", function ()
+  require("reviewer-nvim").comment()
+end, {}
+)
+
+-- :Review <subcommand> — one entry point with completion, so the whole plugin
+-- is discoverable from a single command (and from a single keymap prefix).
+local SUBCOMMANDS = {
+  select      = "ReviewSelect",
+  description = "ReviewDescription",
+  files       = "ReviewFileSelect",
+  changes     = "ReviewChangeSelect",
+  discussions = "ReviewDiscussionSelect",
+  next        = "ReviewNext",
+  prev        = "ReviewPrev",
+  comment     = "ReviewComment",
+  discussion  = "ReviewDiscussionOpen",
+  viewed      = "ReviewFileViewed",
+  unviewed    = "ReviewFileNextUnviewed",
+  base        = "ReviewFileTarget",
+  submit      = "ReviewSubmit",
+  approve     = "ReviewApprove",
+}
+
+local function subcommand_names()
+  local names = vim.tbl_keys(SUBCOMMANDS)
+  table.sort(names)
+  return names
+end
+
+vim.api.nvim_create_user_command("Review", function (opts)
+  local sub = opts.fargs[1]
+  if not sub then
+    vim.notify("reviewer: usage :Review <" .. table.concat(subcommand_names(), "|") .. ">", vim.log.levels.INFO)
+    return
+  end
+  local cmd = SUBCOMMANDS[sub]
+  if not cmd then
+    vim.notify("reviewer: unknown subcommand '" .. sub .. "'", vim.log.levels.ERROR)
+    return
+  end
+  vim.cmd(cmd)
+end, {
+  nargs = "?",
+  complete = function (arglead)
+    return vim.tbl_filter(function (n) return vim.startswith(n, arglead) end, subcommand_names())
+  end,
+})

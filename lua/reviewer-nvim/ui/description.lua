@@ -39,12 +39,19 @@ local function status_display(status)
 end
 
 function M.open(review, comments)
-  local bufnr = vim.fn.bufnr(M.OVERVIEW_BUFFER)
-  if bufnr ~= -1 then
-    return
+  -- Reuse the overview buffer if it exists so loading a different review
+  -- replaces the content instead of silently showing the previous review.
+  local buf = vim.fn.bufnr(M.OVERVIEW_BUFFER)
+  if buf ~= -1 and not vim.api.nvim_buf_is_loaded(buf) then
+    vim.api.nvim_buf_delete(buf, { force = true })
+    buf = -1
   end
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_name(buf, M.OVERVIEW_BUFFER)
+  if buf == -1 then
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, M.OVERVIEW_BUFFER)
+  else
+    vim.api.nvim_buf_clear_namespace(buf, -1, 0, -1)
+  end
 
   local lines    = {}
   -- { line = 0-indexed row, group = hl group, col_start, col_end (-1 = EOL) }

@@ -15,11 +15,18 @@ M.defaults = {
   picker    = "native", -- "telescope" | "fzf-lua" | "native"
   log_level = "info",
   debug     = false,
+  remote    = "origin", -- git remote used to find the forge; $GIT_REMOTE overrides
 
   -- Behaviour
   default_split        = "edit",  -- "edit" | "split" | "vsplit" | "tab"
   checkout_on_load     = true,    -- git checkout source branch when a review is loaded
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
+
+  mark_viewed_on_open  = false,   -- true: opening a file through the plugin marks it viewed
+
+  -- Optional global keymaps, e.g. { next = "]r", toggle_viewed = "<leader>rv" }.
+  -- See lua/reviewer-nvim/keymaps.lua for the list of actions. Off by default.
+  keymaps = nil,
 
   -- Discussion popup window
   popup = {

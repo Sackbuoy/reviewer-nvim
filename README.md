@@ -26,7 +26,57 @@ The Lua handles and stores the state of the review - displaying content to user
   - Input box for replies
 
 ## User commands
-read [user_commands.lua](./lua/reviewer-nvim/user_commands.lua)
+Everything is available as `:Review <subcommand>` (tab-completes) or as a
+standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lua).
+
+| `:Review ...` | Command | What it does |
+| --- | --- | --- |
+| `select` | `:ReviewSelect` | pick a review for the current repo |
+| `description` | `:ReviewDescription` | show the review overview buffer |
+| `next` / `prev` | `:ReviewNext` / `:ReviewPrev` | walk every change in the review, crossing file boundaries |
+| `files` | `:ReviewFileSelect` | pick a changed file (✓ = viewed) |
+| `changes` | `:ReviewChangeSelect` | pick an individual hunk across all files |
+| `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
+| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ at the top of the file; `mark_viewed_on_open = true` auto-marks) |
+| `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not yet viewed |
+| `comment` | `:ReviewComment` | open the discussion on this line and start typing |
+| `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line |
+| `base` | `:ReviewFileTarget` | show this file as it was before the review |
+| `submit` | `:ReviewSubmit` | send lines starting with `> ` |
+| `approve` | `:ReviewApprove` | approve the review |
+
+Also: `:ReviewFileNext/Prev`, `:ReviewChangeNext/Prev`, `:ReviewDiscussionNext/Prev`,
+`:ReviewFileTarget{Split,Vsplit,Tab}`, `:ReviewDiscussionOpen{Split,Vsplit}`.
+
+Writing comments: in a discussion popup (or the overview buffer) press `<CR>` to
+add a `> ` line and start typing, `<C-s>` to submit. `:ReviewComment` does the
+open + start-typing in one step.
+
+`require("reviewer-nvim").statusline()` returns e.g. `#42 3/10 viewed 💬 4` for
+use in a statusline.
+
+Optional keymaps (nothing is mapped by default):
+```lua
+require("reviewer-nvim").setup({
+  keymaps = { next = "]r", prev = "[r", toggle_viewed = "<leader>rv", comment = "<leader>rc" },
+})
+```
+Available actions are listed in [keymaps.lua](./lua/reviewer-nvim/keymaps.lua).
+See also [recommended-keybinds.md](./recommended-keybinds.md).
+
+Deleted files open their base-branch contents (all lines marked deleted) with a
+`✗ DELETED` banner above line 1 instead of a blank buffer; the file picker
+labels them `[deleted]`.
+
+## What is diffed
+Diffs are computed against the **merge base** of the review's target branch
+(preferring the remote-tracking `origin/<target>`) and your checkout, which is
+what GitHub/GitLab show. Commits that landed on the target after the branch
+was created are not shown as part of the review. The target branch is fetched
+(best effort) when a review is loaded. Any file in the review gets diff
+highlights/indicators whenever you enter it, however you got there (LSP jump,
+`:edit`, quickfix...). The remote defaults to `origin`; set `remote = "..."` in
+setup or `$GIT_REMOTE` to override.
 
 ## Desired Workflow
 User selects MR using desired picker(telescope, fzf-lua, native)
@@ -103,10 +153,10 @@ features/improvements:
 - [ ] edit/delete comments
 - [ ] indicate status of review somewhere
 - [ ] file/discussion/change preview in telescope window(idk if other pickers support this)
-- [ ] author name in review title picker
+- [x] author name in review title picker
 - [ ] CI to build rust code and lua to auto-download it for each platform
-- [ ] get rid of need to set GIT_REMOTE 
-- [ ] marking files as viewed or not and allowing picking/iterating through not 
+- [x] get rid of need to set GIT_REMOTE 
+- [x] marking files as viewed or not and allowing picking/iterating through not 
    viewed files OR all changed files
 - [ ] CI status indicator
 - [ ] multi-line comment support
@@ -114,11 +164,11 @@ features/improvements:
 bugs:
 - [x] adding new comment on a line currently makes a top-level comment instead
    of a discussion on the line(gitlab)
-- [ ] other code nav tools should still show diff highlights, e.g. so LSP jump-to-def
+- [x] other code nav tools should still show diff highlights, e.g. so LSP jump-to-def
    will show highlighted changes there. right now it only shows it if the user
    navigates via the Review* commands. they only seem to work if i have already 
    navigated to that item via a Review Command already
-- [ ] selecting a new review after picking one just brings you back to the current
+- [x] selecting a new review after picking one just brings you back to the current
    review description instead of starting the new review
 - [ ] top-level comments can only be on one line
-- [ ] newly created discussions don't appear in the interface immediately
+- [x] newly created discussions don't appear in the interface immediately

@@ -19,8 +19,13 @@ local function get_or_create_buf(review, file_path)
     vim.api.nvim_buf_delete(existing, { force = true })
   end
 
-  local content, err = review:fetch_target_file_content(file_path)
-  if err then
+  -- The native call raises on failure (e.g. git error); surface it as a
+  -- notification instead of a stack trace.
+  local ok, content, err = pcall(function() return review:fetch_target_file_content(file_path) end)
+  if not ok then err = content end
+  if err or type(content) ~= "string" then
+    -- mlua raises error objects (userdata), not strings
+    err = err and tostring(err) or "no content returned"
     vim.notify("reviewer: " .. err, vim.log.levels.ERROR)
     return nil
   end
@@ -54,6 +59,36 @@ local function open_with_diff(review, file_path, open_cmd)
   local diff = review:fetch_file_diff(file_path)
   highlights.apply_target(buf, diff)
   open_buf(buf, open_cmd)
+end
+
+local DEL_NS = vim.api.nvim_create_namespace("reviewer_nvim_deleted")
+M.DELETED_BANNER = "✗ DELETED in this review — showing the file as it was on the base branch"
+M.STALE_DELETED_BANNER = "✗ DELETED in this review — but the target branch already deleted it; this branch is behind and needs a rebase"
+
+-- Open a file that the review deletes. The file no longer exists on the source
+-- branch, so show its base-branch contents, every line marked as deleted, with
+-- a banner above the first line. Uses the branch-to-branch diff so the result
+-- does not depend on what is checked out. Returns the diff (or nil on failure).
+function M.open_deleted(review, file_path)
+  local buf = get_or_create_buf(review, file_path)
+  if not buf then return nil end
+  local ok, diff = pcall(function() return review:fetch_mr_file_diff(file_path) end)
+  if not ok or type(diff) ~= "table" then
+    diff = { deleted_lines = {}, old_changed_ranges = {}, hunk_starts = {}, hunk_contexts = {} }
+  end
+  highlights.apply_target(buf, diff)
+  vim.api.nvim_buf_clear_namespace(buf, DEL_NS, 0, -1)
+  local banner = M.DELETED_BANNER
+  if review.target_has_file then
+    local ok_t, has = pcall(function() return review:target_has_file(file_path) end)
+    if ok_t and has == false then banner = M.STALE_DELETED_BANNER end
+  end
+  vim.api.nvim_buf_set_extmark(buf, DEL_NS, 0, 0, {
+    virt_lines = { { { banner, "DiagnosticWarn" } } },
+    virt_lines_above = true,
+  })
+  open_buf(buf, nil)
+  return diff
 end
 
 function M.open(review, file_path)

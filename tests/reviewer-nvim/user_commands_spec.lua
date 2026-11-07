@@ -4,6 +4,7 @@ local COMMANDS = {
   "ReviewFileTarget", "ReviewFileTargetVsplit", "ReviewFileTargetSplit", "ReviewFileTargetTab",
   "ReviewFileNext", "ReviewFilePrev", "ReviewDiscussionNext", "ReviewDiscussionPrev",
   "ReviewSubmit", "ReviewApprove",
+  "ReviewNext", "ReviewPrev", "ReviewFileViewed", "ReviewFileNextUnviewed", "ReviewComment", "Review",
 }
 
 describe("reviewer-nvim.user_commands", function ()
@@ -86,7 +87,9 @@ describe("reviewer-nvim.user_commands", function ()
     it("all registered commands accept no arguments (nargs = '0')", function ()
       local cmds = vim.api.nvim_get_commands({})
       for _, name in ipairs(COMMANDS) do
-        assert.are.equal("0", cmds[name].nargs, name .. " should have nargs = '0'")
+        -- :Review takes an optional subcommand
+        local expected = name == "Review" and "?" or "0"
+        assert.are.equal(expected, cmds[name].nargs, name .. " nargs")
       end
     end)
 
@@ -199,6 +202,41 @@ describe("reviewer-nvim.user_commands", function ()
       vim.cmd("ReviewDiscussionOpenVsplit")
       assert.spy(mock.open_discussion_vsplit).was_called_with(2)
       vim.api.nvim_buf_delete(bufnr, { force = true })
+    end)
+  end)
+
+  describe(":Review dispatcher", function ()
+    it("completes subcommands by prefix", function ()
+      local c = vim.fn.getcompletion("Review ne", "cmdline")
+      assert.same({ "next" }, c)
+    end)
+
+    it("lists all subcommands for an empty argument", function ()
+      local c = vim.fn.getcompletion("Review ", "cmdline")
+      assert.truthy(vim.tbl_contains(c, "select"))
+      assert.truthy(vim.tbl_contains(c, "viewed"))
+      assert.truthy(vim.tbl_contains(c, "comment"))
+    end)
+
+    it("dispatches to the matching command", function ()
+      local called = false
+      vim.api.nvim_create_user_command("ReviewNext", function () called = true end, {})
+      vim.cmd("Review next")
+      assert.is_true(called)
+    end)
+
+    it("reports unknown subcommands", function ()
+      local n = stub(vim, "notify")
+      vim.cmd("Review nonsense")
+      assert.stub(n).was_called()
+      n:revert()
+    end)
+
+    it("prints usage without arguments", function ()
+      local n = stub(vim, "notify")
+      vim.cmd("Review")
+      assert.stub(n).was_called()
+      n:revert()
     end)
   end)
 end)

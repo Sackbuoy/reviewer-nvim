@@ -119,6 +119,10 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
     // hunk_starts/hunk_contexts) on the first actual changed line (+/-) so we
     // jump to the change itself rather than to the context lines before it.
     let mut pending_hunk: Option<String> = None;
+    // Context text of the current hunk header, reused for every change group
+    // inside it. A git hunk can hold several separate change groups (changes
+    // closer than 2x context lines are merged); each one is a navigation stop.
+    let mut hunk_ctx = String::new();
 
     let mut del_contents: Vec<String> = Vec::new();
     let mut del_old_lines: Vec<i32>   = Vec::new(); // old-file line numbers for each `-`
@@ -133,7 +137,8 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
             );
             if let Some(start) = parse_hunk_new_start(line) { new_line = start; }
             if let Some(start) = parse_hunk_old_start(line) { old_line = start; }
-            pending_hunk = Some(parse_hunk_context(line));
+            hunk_ctx = parse_hunk_context(line);
+            pending_hunk = Some(hunk_ctx.clone());
         } else if line.starts_with("---") || line.starts_with("+++") || line.starts_with('\\') {
             // file header / "\ No newline at end of file" — skip
         } else if let Some(content) = line.strip_prefix('-') {
@@ -165,6 +170,8 @@ pub fn parse_unified_diff(diff: &str) -> FileDiff {
                 &mut del_contents, &mut del_old_lines, del_indicator_line,
                 &mut adds, &mut result,
             );
+            // The next +/- after context starts a new change group.
+            pending_hunk = Some(hunk_ctx.clone());
             new_line += 1;
             old_line += 1;
         }
@@ -384,4 +391,52 @@ fn parse_hunk_old_start(header: &str) -> Option<i32> {
     let rest = &header[pos + 2..];
     let end = rest.find(|c: char| c == ',' || c == ' ').unwrap_or(rest.len());
     rest[..end].parse::<i32>().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_change_group_in_one_hunk_is_a_hunk_start() {
+        // One git hunk (context lines between changes are short) with two
+        // separate change groups: lines 2 and 6 of the new file.
+        let diff = "\
+--- a/f
++++ b/f
+@@ -1,7 +1,7 @@ fn ctx
+ a
+-b
++B
+ c
+ d
+ e
+-f
++F
+ g
+";
+        let d = parse_unified_diff(diff);
+        assert_eq!(d.hunk_starts, vec![2, 6]);
+        assert_eq!(d.hunk_contexts, vec!["fn ctx".to_string(), "fn ctx".to_string()]);
+    }
+
+    #[test]
+    fn contiguous_changes_are_one_start() {
+        let diff = "@@ -1,3 +1,3 @@\n a\n-b\n-c\n+B\n+C\n d\n";
+        assert_eq!(parse_unified_diff(diff).hunk_starts, vec![2]);
+    }
+
+    #[test]
+    fn removed_line_followed_by_reformatted_lines_is_not_skipped() {
+        // struct field removed, remaining fields re-aligned (all -/+ pairs)
+        let diff = "@@ -10,8 +10,7 @@ struct S\n struct S {\n-    a: i32,\n-    bb: i32,\n-    ccc: i32,\n+    bb:  i32,\n+    ccc: i32,\n     d: i32,\n }\n";
+        let d = parse_unified_diff(diff);
+        assert_eq!(d.hunk_starts, vec![11]);
+    }
+
+    #[test]
+    fn pure_deletion_group_is_a_start() {
+        let diff = "@@ -1,4 +1,3 @@\n a\n-b\n c\n d\n";
+        assert_eq!(parse_unified_diff(diff).hunk_starts, vec![2]);
+    }
 }
