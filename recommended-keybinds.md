@@ -5,59 +5,99 @@ The plugin maps nothing by default. Two options: let the plugin do it via
 
 ## Design
 
-* One prefix, **`<leader>r`**, one letter per action. No multi-letter chords
-  (`<leader>rft`-style) for the things you press constantly.
-* The hot loop is on bracket keys, matching vim's `]c`/`[c` convention:
-  `]r` / `[r` walk through *every change in the review*, crossing file
-  boundaries. Most of a review is just these two keys.
-* Pickers share a letter family; mnemonic first letters.
+* **Bracket keys move you around.** `]r` / `[r` step through the changes in the
+  current file. At the last or first change they stop and tell you so. From there,
+  `]u` jumps to the next file you haven't viewed yet, and `]R` / `[R` go to the
+  next/previous file in order. (Set `cross_file_navigation = true` if you'd
+  rather have `]r` / `[r` continue into the next file.)
+* **One prefix, `<leader>r`, one letter per action.** No multi-letter chords for
+  things you press constantly. Shift picks a variant (`<leader>rb` / `<leader>rB`).
+* **Default Neovim keys are left alone.** `]d` / `[d` are Neovim's diagnostic jumps,
+  so discussions use `]n` / `[n` (think "note").
+* Pickers use mnemonic letters: **s**elect, **f**iles, **h**unks, **d**iscussions.
 
 ## Setup-based (copy/paste)
 
 ```lua
 require("reviewer-nvim").setup({
-  picker = "telescope",
   keymaps = {
-    -- the hot loop
-    next           = "]r",          -- next change (crosses files)
-    prev           = "[r",
-    comment        = "<leader>rc",  -- open thread at cursor, start typing (<C-s> to send)
-    toggle_viewed  = "<leader>rv",  -- mark file viewed/unviewed
-    next_unviewed  = "<leader>rn",  -- jump to next file not viewed yet
+    -- moving around
+    next            = "]r",          -- next change in this file
+    prev            = "[r",          -- previous change in this file
+    next_file       = "]R",          -- next file in the review
+    prev_file       = "[R",
+    next_unviewed   = "]u",          -- next file not viewed yet
+    next_discussion = "]n",
+    prev_discussion = "[n",
+
+    -- the review loop
+    comment         = "<leader>rc",  -- open thread at cursor, start typing (<C-s> to send)
+    toggle_viewed   = "<leader>rv",  -- mark file viewed/unviewed
 
     -- pickers
-    select         = "<leader>rs",  -- select review
-    files          = "<leader>rf",
-    changes        = "<leader>rh",  -- hunks
-    discussions    = "<leader>rd",
+    select          = "<leader>rs",  -- select review
+    files           = "<leader>rf",
+    changes         = "<leader>rh",  -- hunks
+    discussions     = "<leader>rd",
 
     -- context
-    description    = "<leader>ro",  -- overview
-    discussion     = "<leader>rt",  -- view thread at cursor
-    base_file      = "<leader>rb",  -- file before the review
-    base_file_vsplit = "<leader>rB",
-    next_discussion = "]d",
-    prev_discussion = "[d",
+    description     = "<leader>ro",  -- overview
+    discussion      = "<leader>rt",  -- view thread at cursor
+    base_file       = "<leader>rb",  -- file as it was before the review
+    base_file_vsplit = "<leader>rB", -- same, in a vertical split
 
     -- finishing
-    approve        = "<leader>ra",
+    submit          = "<leader>rx",  -- send "> " lines (also <C-s> inside reply buffers)
+    approve         = "<leader>ra",
   },
 })
 ```
 
-`submit` is bound inside reply buffers (`<C-s>`) so it does not need a global key,
-but `submit = "<leader>rS"` is available if you want one.
-
 ## Manual equivalents
 
+The same set with `vim.keymap.set`. Use `<cmd>...<cr>` rather than `:...<CR>`:
+it runs the command without touching the command line (no flicker, no history
+entry) and works from any mode. Mappings are non-recursive by default, so
+`noremap = true` is not needed.
+
 ```lua
-local map = vim.keymap.set
-map("n", "]r", "<cmd>Review next<cr>",  { desc = "Review: next change" })
-map("n", "[r", "<cmd>Review prev<cr>",  { desc = "Review: prev change" })
-map("n", "<leader>rc", "<cmd>Review comment<cr>", { desc = "Review: comment" })
-map("n", "<leader>rv", "<cmd>Review viewed<cr>",  { desc = "Review: toggle viewed" })
-map("n", "<leader>rs", "<cmd>Review select<cr>",  { desc = "Review: select" })
+local function map(lhs, cmd, desc)
+  vim.keymap.set("n", lhs, "<cmd>" .. cmd .. "<cr>", { silent = true, desc = "Review: " .. desc })
+end
+
+-- moving around
+map("]r", "ReviewChangeNext",       "next change in file")
+map("[r", "ReviewChangePrev",       "prev change in file")
+map("]R", "ReviewFileNext",         "next file")
+map("[R", "ReviewFilePrev",         "prev file")
+map("]u", "ReviewFileNextUnviewed", "next unviewed file")
+map("]n", "ReviewDiscussionNext",   "next discussion")
+map("[n", "ReviewDiscussionPrev",   "prev discussion")
+
+-- the review loop
+map("<leader>rc", "ReviewComment",    "comment at cursor")
+map("<leader>rv", "ReviewFileViewed", "toggle file viewed")
+
+-- pickers
+map("<leader>rs", "ReviewSelect",           "select review")
+map("<leader>rf", "ReviewFileSelect",       "select file")
+map("<leader>rh", "ReviewChangeSelect",     "select change (hunk)")
+map("<leader>rd", "ReviewDiscussionSelect", "select discussion")
+
+-- context
+map("<leader>ro", "ReviewDescription",          "go to description/overview")
+map("<leader>rt", "ReviewDiscussionOpen",       "view discussion thread at cursor")
+map("<leader>rb", "ReviewFileTarget",           "file before the review")
+map("<leader>rB", "vertical ReviewFileTarget",  "file before the review (vsplit)")
+
+-- finishing
+map("<leader>rx", "ReviewSubmit",  "submit reply/comment")
+map("<leader>ra", "ReviewApprove", "approve")
 ```
+
+Split and tab variants use standard command modifiers: `:vertical`, `:horizontal`
+and `:tab` in front of `ReviewFileTarget`, and `:vertical` / `:horizontal` in front
+of `ReviewDiscussionOpen`.
 
 If you want only a single mapping: `:Review <Tab>` completes every subcommand.
 
