@@ -80,7 +80,7 @@ local function buf_path(bufnr)
 end
 
 local function refresh_viewed_marker(bufnr, path)
-  viewed_marker.apply(bufnr, viewed.is_viewed(path))
+  viewed_marker.apply(bufnr, viewed.is_viewed(path), path)
 end
 
 -- Apply diff highlights, discussion indicators and hunk positions to `bufnr`
@@ -444,6 +444,7 @@ function M.load_review(review)
   nav.file = 0
   nav.discussion = 0
   viewed.reset()
+  viewed_marker.clear_all()
   setup_autocmds()
 end
 
@@ -507,8 +508,10 @@ local function open_file_at_first_change(review, idx)
   end
 end
 
--- One key to walk the whole review: next change in this file, otherwise the
--- first change of the next file. Stops (no wrap) at the end of the review.
+-- Next change in this file. At the last one it stops with a message, or, with
+-- cross_file_navigation = true, continues into the first change of the next
+-- file (stopping, without wrapping, at the end of the review). Outside a review
+-- file it opens the next file in the review.
 function M.next()
   local review = s.get_review()
   if not review then
@@ -525,6 +528,12 @@ function M.next()
         vim.cmd("normal! zz")
         return
       end
+    end
+    if not config.options.cross_file_navigation then
+      local msg = #s.get_hunk_starts() == 0 and "no changes in this file"
+        or "reached the last change in this file"
+      vim.notify("reviewer: " .. msg .. " (:ReviewFileNext for the next file)", vim.log.levels.INFO)
+      return
     end
   end
   local start = idx or nav.file
@@ -552,6 +561,12 @@ function M.prev()
         vim.cmd("normal! zz")
         return
       end
+    end
+    if not config.options.cross_file_navigation then
+      local msg = #hunks == 0 and "no changes in this file"
+        or "reached the first change in this file"
+      vim.notify("reviewer: " .. msg .. " (:ReviewFilePrev for the previous file)", vim.log.levels.INFO)
+      return
     end
   end
   local start = idx or nav.file
