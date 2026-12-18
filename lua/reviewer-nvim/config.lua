@@ -20,11 +20,10 @@ M.defaults = {
   remote    = "origin", -- git remote used to find the forge; $GIT_REMOTE overrides
 
   -- Behaviour
-  default_split        = "edit",  -- "edit" | "split" | "vsplit" | "tab"
   checkout_on_load     = true,    -- git checkout source branch when a review is loaded
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
 
-  -- :ReviewNext / :ReviewPrev past the last/first change of a file:
+  -- :ReviewChangeNext / :ReviewChangePrev past the last/first change of a file:
   --   false — stay in the file and say so (use :ReviewFileNext/Prev to move on)
   --   true  — continue into the next/previous file
   cross_file_navigation = false,

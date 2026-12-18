@@ -315,44 +315,6 @@ function M.select_review_change()
   )
 end
 
-function M.next_change()
-  local hunks = s.get_hunk_starts()
-  if #hunks == 0 then
-    vim.notify("reviewer: no changes in current file", vim.log.levels.WARN)
-    return
-  end
-  local cur = vim.api.nvim_win_get_cursor(0)[1]
-  for _, h in ipairs(hunks) do
-    if h > cur then
-      goto_line(h)
-      vim.cmd("normal! zz")
-      return
-    end
-  end
-  -- wrap to first hunk
-  goto_line(hunks[1])
-  vim.cmd("normal! zz")
-end
-
-function M.prev_change()
-  local hunks = s.get_hunk_starts()
-  if #hunks == 0 then
-    vim.notify("reviewer: no changes in current file", vim.log.levels.WARN)
-    return
-  end
-  local cur = vim.api.nvim_win_get_cursor(0)[1]
-  for i = #hunks, 1, -1 do
-    if hunks[i] < cur then
-      goto_line(hunks[i])
-      vim.cmd("normal! zz")
-      return
-    end
-  end
-  -- wrap to last hunk
-  goto_line(hunks[#hunks])
-  vim.cmd("normal! zz")
-end
-
 function M.open_review_discussion(review, discussion)
   local diff = review:fetch_file_diff(discussion.path)
   vim.cmd("edit " .. discussion.path)
@@ -512,7 +474,7 @@ end
 -- cross_file_navigation = true, continues into the first change of the next
 -- file (stopping, without wrapping, at the end of the review). Outside a review
 -- file it opens the next file in the review.
-function M.next()
+function M.next_change()
   local review = s.get_review()
   if not review then
     vim.notify("reviewer: no active review", vim.log.levels.WARN)
@@ -544,8 +506,8 @@ function M.next()
   open_file_at_first_change(review, start + 1)
 end
 
--- Mirror of next(): previous change, else the last change of the previous file.
-function M.prev()
+-- Mirror of next_change(): previous change, else the last change of the previous file.
+function M.prev_change()
   local review = s.get_review()
   if not review then
     vim.notify("reviewer: no active review", vim.log.levels.WARN)

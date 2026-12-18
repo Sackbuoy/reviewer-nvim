@@ -33,20 +33,24 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 | --- | --- | --- |
 | `select` | `:ReviewSelect` | pick a review for the current repo |
 | `description` | `:ReviewDescription` | show the review overview buffer |
-| `next` / `prev` | `:ReviewNext` / `:ReviewPrev` | jump to the next/previous change in the current file, with a message at the first/last one (`cross_file_navigation = true` continues into the next/previous file instead) |
+| `next` / `prev` | `:ReviewChangeNext` / `:ReviewChangePrev` | jump to the next/previous change in the current file, with a message at the first/last one (`cross_file_navigation = true` continues into the next/previous file instead) |
 | `files` | `:ReviewFileSelect` | pick a changed file (✓ = viewed) |
 | `changes` | `:ReviewChangeSelect` | pick an individual hunk across all files |
 | `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
 | `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ in the window's winbar, so it is always visible; `viewed_indicator = "eol"` puts it on line 1 instead, `false` hides it; `mark_viewed_on_open = true` auto-marks) |
 | `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not yet viewed |
 | `comment` | `:ReviewComment` | open the discussion on this line and start typing |
-| `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line |
+| `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line in a popup |
 | `base` | `:ReviewFileTarget` | show this file as it was before the review |
 | `submit` | `:ReviewSubmit` | send lines starting with `> ` |
 | `approve` | `:ReviewApprove` | approve the review |
 
-Also: `:ReviewFileNext/Prev`, `:ReviewChangeNext/Prev`, `:ReviewDiscussionNext/Prev`,
-`:ReviewFileTarget{Split,Vsplit,Tab}`, `:ReviewDiscussionOpen{Split,Vsplit}`.
+Also: `:ReviewFileNext/Prev`, `:ReviewDiscussionNext/Prev`.
+
+To open in a split or tab instead, prefix with a standard command modifier:
+`:vertical ReviewFileTarget`, `:horizontal ReviewFileTarget`, `:tab ReviewFileTarget`,
+`:vertical ReviewDiscussionOpen`, `:horizontal ReviewDiscussionOpen`
+(also works through the dispatcher: `:vertical Review base`).
 
 Writing comments: in a discussion popup (or the overview buffer) press `<CR>` to
 add a `> ` line and start typing, `<C-s>` to submit. `:ReviewComment` does the
