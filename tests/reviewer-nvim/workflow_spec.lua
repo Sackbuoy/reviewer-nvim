@@ -263,6 +263,61 @@ describe("reviewer-nvim (workflow)", function ()
         local r = state.get_review()
         state.set_hunk_starts(r:fetch_file_diff(f.path).hunk_starts)
       end)
+      require("reviewer-nvim.config").options.cross_file_navigation = true
+    end)
+
+    after_each(function ()
+      require("reviewer-nvim.config").options.cross_file_navigation = false
+    end)
+
+    describe("with cross_file_navigation = false (default)", function ()
+      before_each(function ()
+        require("reviewer-nvim.config").options.cross_file_navigation = false
+      end)
+
+      it("is the default", function ()
+        assert.is_false(require("reviewer-nvim.config").defaults.cross_file_navigation)
+      end)
+
+      it("next() stays on the last change of the file and says so", function ()
+        load({ [FILE_A] = diff_with({ 2 }), [FILE_B] = diff_with({ 4 }) }, { files = files })
+        vim.cmd("edit " .. FILE_A)
+        put_cursor(2)
+        M.next()
+        assert.spy(M.open_review_file).was_not_called()
+        assert.are.equal(2, vim.api.nvim_win_get_cursor(0)[1])
+        assert.stub(notify_stub).was_called_with(
+          "reviewer: reached the last change in this file (:ReviewFileNext for the next file)",
+          vim.log.levels.INFO)
+      end)
+
+      it("next() still moves within the file", function ()
+        load({ [FILE_A] = diff_with({ 2, 6 }) }, { files = files })
+        vim.cmd("edit " .. FILE_A)
+        put_cursor(2)
+        M.next()
+        assert.are.equal(6, vim.api.nvim_win_get_cursor(0)[1])
+      end)
+
+      it("prev() stays on the first change of the file and says so", function ()
+        load({ [FILE_A] = diff_with({ 2 }), [FILE_B] = diff_with({ 3 }) }, { files = files })
+        vim.cmd("edit " .. FILE_B)
+        put_cursor(3)
+        M.prev()
+        assert.spy(M.open_review_file).was_not_called()
+        assert.stub(notify_stub).was_called_with(
+          "reviewer: reached the first change in this file (:ReviewFilePrev for the previous file)",
+          vim.log.levels.INFO)
+      end)
+
+      it("reports a file without changes", function ()
+        load({ [FILE_A] = diff_with({}) }, { files = files })
+        vim.cmd("edit " .. FILE_A)
+        M.next()
+        assert.stub(notify_stub).was_called_with(
+          "reviewer: no changes in this file (:ReviewFileNext for the next file)",
+          vim.log.levels.INFO)
+      end)
     end)
 
     it("warns without a review", function ()
@@ -382,11 +437,15 @@ describe("reviewer-nvim (workflow)", function ()
   end)
 
   describe("viewed marker", function ()
-    local function marker_text(buf)
-      local ns = vim.api.nvim_get_namespaces()["reviewer_nvim_viewed"]
-      local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
-      if #marks == 0 then return nil end
-      return marks[1][4].virt_text[1][1]
+    -- Text of the viewed winbar in the current window, or nil when not shown.
+    local function marker_text()
+      local marker = require("reviewer-nvim.ui.viewed_marker")
+      local wb = vim.api.nvim_get_option_value("winbar", { scope = "local", win = 0 })
+      if wb ~= marker.WINBAR then return nil end
+      vim.g.statusline_winid = vim.api.nvim_get_current_win()
+      local text = marker.winbar()
+      vim.g.statusline_winid = nil
+      return text ~= "" and text or nil
     end
 
     it("shows 'not viewed' when a review file is entered", function ()

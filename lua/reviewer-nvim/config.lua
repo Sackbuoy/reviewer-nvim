@@ -8,6 +8,8 @@ M.HL = {
   changed        = "ReviewerNvimChanged",
   deletion_sign  = "ReviewerNvimDeletionSign",
   discussion     = "ReviewerNvimDiscussion",
+  viewed         = "ReviewerNvimViewed",
+  not_viewed     = "ReviewerNvimNotViewed",
 }
 
 M.defaults = {
@@ -22,7 +24,17 @@ M.defaults = {
   checkout_on_load     = true,    -- git checkout source branch when a review is loaded
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
 
+  -- :ReviewNext / :ReviewPrev past the last/first change of a file:
+  --   false — stay in the file and say so (use :ReviewFileNext/Prev to move on)
+  --   true  — continue into the next/previous file
+  cross_file_navigation = false,
+
   mark_viewed_on_open  = false,   -- true: opening a file through the plugin marks it viewed
+  -- Where to show whether the current file is viewed:
+  --   "winbar" — pinned bar at the top of the window, always visible
+  --   "eol"    — virtual text at the end of the file's first line
+  --   false    — nowhere (use require("reviewer-nvim").statusline() instead)
+  viewed_indicator     = "winbar",
 
   -- Optional global keymaps, e.g. { next = "]r", toggle_viewed = "<leader>rv" }.
   -- See lua/reviewer-nvim/keymaps.lua for the list of actions. Off by default.
@@ -43,6 +55,8 @@ M.defaults = {
     addition = { link = "DiffAdd" },    -- full-line highlight for added lines
     deletion = { link = "DiffDelete" }, -- full-line highlight for deleted lines (target-branch view)
     changed  = { link = "DiffText" },   -- inline highlight for changed byte ranges
+    viewed     = { link = "DiagnosticOk" },   -- "✓ viewed" indicator
+    not_viewed = { link = "DiagnosticWarn" }, -- "○ not viewed" indicator
   },
 
   -- Sign-column / virtual-text indicators
@@ -70,6 +84,8 @@ function M.apply_highlights()
   vim.api.nvim_set_hl(0, M.HL.addition,      norm(hl.addition))
   vim.api.nvim_set_hl(0, M.HL.deletion,       norm(hl.deletion))
   vim.api.nvim_set_hl(0, M.HL.changed,        norm(hl.changed))
+  vim.api.nvim_set_hl(0, M.HL.viewed,         norm(hl.viewed))
+  vim.api.nvim_set_hl(0, M.HL.not_viewed,     norm(hl.not_viewed))
   vim.api.nvim_set_hl(0, M.HL.deletion_sign,  norm(ind.deletion_sign_hl))
   vim.api.nvim_set_hl(0, M.HL.discussion,     norm(ind.discussion_hl))
 end

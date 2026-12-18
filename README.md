@@ -33,11 +33,11 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 | --- | --- | --- |
 | `select` | `:ReviewSelect` | pick a review for the current repo |
 | `description` | `:ReviewDescription` | show the review overview buffer |
-| `next` / `prev` | `:ReviewNext` / `:ReviewPrev` | walk every change in the review, crossing file boundaries |
+| `next` / `prev` | `:ReviewNext` / `:ReviewPrev` | jump to the next/previous change in the current file, with a message at the first/last one (`cross_file_navigation = true` continues into the next/previous file instead) |
 | `files` | `:ReviewFileSelect` | pick a changed file (✓ = viewed) |
 | `changes` | `:ReviewChangeSelect` | pick an individual hunk across all files |
 | `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
-| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ at the top of the file; `mark_viewed_on_open = true` auto-marks) |
+| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ in the window's winbar, so it is always visible; `viewed_indicator = "eol"` puts it on line 1 instead, `false` hides it; `mark_viewed_on_open = true` auto-marks) |
 | `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not yet viewed |
 | `comment` | `:ReviewComment` | open the discussion on this line and start typing |
 | `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line |
