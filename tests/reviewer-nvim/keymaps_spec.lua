@@ -20,7 +20,7 @@ describe("reviewer-nvim.keymaps", function ()
   it("maps an action to its command", function ()
     km.apply({ next = "<leader>zn" })
     local m = vim.fn.maparg("<leader>zn", "n", false, true)
-    assert.truthy(m.rhs:find("ReviewNext", 1, true))
+    assert.truthy(m.rhs:find("ReviewChangeNext", 1, true))
     assert.truthy(m.desc:find("next", 1, true))
   end)
 
@@ -28,21 +28,22 @@ describe("reviewer-nvim.keymaps", function ()
     km.apply({ next = "<leader>zn" })
     km.apply({ prev = "<leader>zp" })
     assert.are.equal("", vim.fn.maparg("<leader>zn", "n"))
-    assert.truthy(vim.fn.maparg("<leader>zp", "n"):find("ReviewPrev", 1, true))
+    assert.truthy(vim.fn.maparg("<leader>zp", "n"):find("ReviewChangePrev", 1, true))
   end)
 
   it("warns on unknown actions and keeps going", function ()
     local n = stub(vim, "notify")
     km.apply({ bogus = "<leader>zb", next = "<leader>zn" })
     assert.stub(n).was_called()
-    assert.truthy(vim.fn.maparg("<leader>zn", "n"):find("ReviewNext", 1, true))
+    assert.truthy(vim.fn.maparg("<leader>zn", "n"):find("ReviewChangeNext", 1, true))
     n:revert()
   end)
 
   it("every action points at a registered command", function ()
     local cmds = vim.api.nvim_get_commands({})
     for action, cmd in pairs(km.actions) do
-      assert.is_not_nil(cmds[cmd], action .. " -> " .. cmd .. " is not a command")
+      local name = cmd:match("(%S+)$") -- allow a leading modifier, e.g. "vertical ..."
+      assert.is_not_nil(cmds[name], action .. " -> " .. cmd .. " is not a command")
     end
   end)
 

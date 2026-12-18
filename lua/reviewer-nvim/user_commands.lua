@@ -18,41 +18,44 @@ vim.api.nvim_create_user_command("ReviewDescription", function ()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDiscussionOpen", function ()
+-- Window layout comes from command modifiers rather than separate commands:
+-- :vertical / :horizontal open a split, :tab a new tab page.
+local function layout(smods)
+  if smods.tab and smods.tab >= 0 then return "tab" end
+  if smods.vertical then return "vsplit" end
+  if smods.horizontal then return "split" end
+  return nil
+end
+
+-- :ReviewDiscussionOpen opens a popup; :vertical / :horizontal open a split.
+vim.api.nvim_create_user_command("ReviewDiscussionOpen", function (opts)
   local line = vim.api.nvim_win_get_cursor(0)[1]
-  require("reviewer-nvim").open_discussion(line)
+  local r = require("reviewer-nvim")
+  local how = layout(opts.smods)
+  if how == "vsplit" then
+    r.open_discussion_vsplit(line)
+  elseif how == "split" then
+    r.open_discussion_split(line)
+  else
+    r.open_discussion(line)
+  end
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDiscussionOpenSplit", function ()
-  local line = vim.api.nvim_win_get_cursor(0)[1]
-  require("reviewer-nvim").open_discussion_split(line)
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewDiscussionOpenVsplit", function ()
-  local line = vim.api.nvim_win_get_cursor(0)[1]
-  require("reviewer-nvim").open_discussion_vsplit(line)
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewFileTarget", function ()
-  require("reviewer-nvim").open_file_on_target_branch()
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewFileTargetVsplit", function ()
-  require("reviewer-nvim").open_target_file_vsplit()
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewFileTargetSplit", function ()
-  require("reviewer-nvim").open_target_file_split()
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewFileTargetTab", function ()
-  require("reviewer-nvim").open_target_file_tab()
+-- :ReviewFileTarget opens in the current window; :vertical / :horizontal / :tab
+-- open it in a split or tab.
+vim.api.nvim_create_user_command("ReviewFileTarget", function (opts)
+  local r = require("reviewer-nvim")
+  local how = layout(opts.smods)
+  if how == "tab" then
+    r.open_target_file_tab()
+  elseif how == "vsplit" then
+    r.open_target_file_vsplit()
+  elseif how == "split" then
+    r.open_target_file_split()
+  else
+    r.open_file_on_target_branch()
+  end
 end, {}
 )
 
@@ -101,16 +104,6 @@ vim.api.nvim_create_user_command("ReviewChangePrev", function ()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewNext", function ()
-  require("reviewer-nvim").next()
-end, {}
-)
-
-vim.api.nvim_create_user_command("ReviewPrev", function ()
-  require("reviewer-nvim").prev()
-end, {}
-)
-
 vim.api.nvim_create_user_command("ReviewFileViewed", function ()
   require("reviewer-nvim").toggle_viewed()
 end, {}
@@ -134,8 +127,8 @@ local SUBCOMMANDS = {
   files       = "ReviewFileSelect",
   changes     = "ReviewChangeSelect",
   discussions = "ReviewDiscussionSelect",
-  next        = "ReviewNext",
-  prev        = "ReviewPrev",
+  next        = "ReviewChangeNext",
+  prev        = "ReviewChangePrev",
   comment     = "ReviewComment",
   discussion  = "ReviewDiscussionOpen",
   viewed      = "ReviewFileViewed",
@@ -162,7 +155,7 @@ vim.api.nvim_create_user_command("Review", function (opts)
     vim.notify("reviewer: unknown subcommand '" .. sub .. "'", vim.log.levels.ERROR)
     return
   end
-  vim.cmd(cmd)
+  vim.cmd({ cmd = cmd, mods = opts.smods }) -- keep :vertical / :tab etc.
 end, {
   nargs = "?",
   complete = function (arglead)
