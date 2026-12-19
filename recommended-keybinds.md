@@ -2,8 +2,9 @@
 
 The plugin maps nothing by default. Two options: let the plugin do it via
 `setup({ keymaps = ... })`, or map the commands yourself.
+WORDS
 
-## Design
+## DesignCHANGE
 
 * **Bracket keys move you around.** `]r` / `[r` step through the changes in the
   current file. At the last or first change they stop and tell you so. From there,
@@ -16,17 +17,20 @@ The plugin maps nothing by default. Two options: let the plugin do it via
   so discussions use `]n` / `[n` (think "note").
 * Pickers use mnemonic letters: **s**elect, **f**iles, **h**unks, **d**iscussions.
 
-## Setup-based (copy/paste)
+## Setup-based (copy/paste):
+
+fuckfuck
+fuck
 
 ```lua
 require("reviewer-nvim").setup({
   keymaps = {
     -- moving around
-    next            = "]r",          -- next change in this file
+    next            = "]r",          -- next change in this filessss
     prev            = "[r",          -- previous change in this file
     next_file       = "]R",          -- next file in the review
     prev_file       = "[R",
-    next_unviewed   = "]u",          -- next file not viewed yet
+    next_unviewed   = "]u",          
     next_discussion = "]n",
     prev_discussion = "[n",
 
