@@ -74,6 +74,17 @@ function M.get_git_upstream_url()
   return result
 end
 
+-- The compiled Rust library, loaded on first use so setup() and
+-- :checkhealth work even before it has been built.
+function M.native()
+  local ok, mod = pcall(require, "libreviewer_native")
+  if not ok then
+    error("the native library isn't built: run ./build.sh in the plugin's directory "
+      .. "(lazy.nvim: build = \"./build.sh\"), then restart Neovim. See :checkhealth reviewer-nvim", 0)
+  end
+  return mod
+end
+
 -- Reviewer for the current repo's remote (cached per URL). The review list is
 -- not fetched here: callers call r:set_reviews() when they need fresh data.
 function M.reviewer()
@@ -84,7 +95,7 @@ function M.reviewer()
 
   local r = reviewer_map[upstream_url]
   if not r then
-    r = require("libreviewer_native").new_reviewer(upstream_url)
+    r = M.native().new_reviewer(upstream_url)
     reviewer_map[upstream_url] = r
   end
   return r

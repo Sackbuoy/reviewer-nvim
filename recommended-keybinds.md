@@ -48,6 +48,7 @@ require("reviewer-nvim").setup({
     -- finishing
     submit          = "<leader>rx",  -- send "> " lines (also <C-s> inside reply buffers)
     approve         = "<leader>ra",
+    close           = "<leader>rq",  -- end the review, back to your branch
   },
 })
 ```
@@ -91,6 +92,7 @@ map("<leader>rB", "vertical ReviewFileTarget",  "file before the review (vsplit)
 -- finishing
 map("<leader>rx", "ReviewSubmit",  "submit reply/comment")
 map("<leader>ra", "ReviewApprove", "approve")
+map("<leader>rq", "ReviewClose",   "close review")
 ```
 
 Split and tab variants use standard command modifiers: `:vertical`, `:horizontal`

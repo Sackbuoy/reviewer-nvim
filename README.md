@@ -86,7 +86,8 @@ require("reviewer-nvim").setup({})
 3. `:ReviewChangeNext` / `:ReviewChangePrev` move between the changes in the file.
 4. On any line, `:ReviewComment` opens the discussion there (or starts one)
    ready to type. Write on the `> ` line and press `<C-s>` to send.
-5. `:ReviewFileViewed` marks the file done. When you're finished, `:ReviewApprove`.
+5. `:ReviewFileViewed` marks the file done. When you're finished, `:ReviewApprove`,
+   then `:ReviewClose` to clean up and go back to the branch you were on.
 
 Map the commands you use; see [Keymaps](#keymaps).
 
@@ -109,6 +110,7 @@ standalone command.
 | `base` | `:ReviewFileTarget` | open this file as it was before the review |
 | `submit` | `:ReviewSubmit` | send the lines starting with `> ` (same as `<C-s>`) |
 | `approve` | `:ReviewApprove` | approve the review (asks first; `confirm_approve = false` to skip) |
+| `close` | `:ReviewClose` | end the review: remove all highlights and the plugin's buffers, and check out the branch you were on before (`return_to_branch = false` to stay) |
 
 Also: `:ReviewFileNext` / `:ReviewFilePrev` and `:ReviewDiscussionNext` /
 `:ReviewDiscussionPrev`.
@@ -158,6 +160,7 @@ require("reviewer-nvim").setup({
 
   checkout_on_load = true,   -- check out the review's branch when you pick it
   confirm_approve = true,    -- ask before :ReviewApprove
+  return_to_branch = true,   -- :ReviewClose checks out the branch you were on before
   auto_show_discussion = false, -- open the popup when jumping to a discussion
   cross_file_navigation = false, -- :ReviewChangeNext/Prev continue into the next/previous file
   mark_viewed_on_open = false,   -- opening a file through the plugin marks it viewed
@@ -212,8 +215,11 @@ fetched (best effort) when a review is loaded.
 
 ## Troubleshooting
 
-- **`module 'libreviewer_native' not found`**: the native library wasn't built.
-  Run `./build.sh` in the plugin's directory and look at its output.
+Start with `:checkhealth reviewer-nvim`: it checks the native library, your
+picker, the repository's remote and whether `gh` / `glab` is logged in.
+
+- **"the native library isn't built"**: run `./build.sh` in the plugin's
+  directory and look at its output, then restart Neovim.
 - **`no git remote 'origin' here`**: start Neovim inside the repository, or set
   `remote = "upstream"` (or whatever your forge remote is called).
 - **`` `gh pr list` failed: ... ``**: the message after "failed:" comes from

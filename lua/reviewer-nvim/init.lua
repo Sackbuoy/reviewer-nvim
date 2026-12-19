@@ -1,6 +1,5 @@
 local M = {}
 
-local reviewer_native = require('libreviewer_native')
 local s = require("reviewer-nvim.state")
 local desc = require("reviewer-nvim.ui.description")
 local target_file = require("reviewer-nvim.ui.target_file")
@@ -34,6 +33,10 @@ local helpers = require("reviewer-nvim.helpers")
 -- Navigation cursors; reset whenever a new review is loaded and kept in sync
 -- with whatever file/discussion the user actually opened (by any route).
 local nav = { file = 0, discussion = 0 }
+
+-- Branch checked out before the first review was loaded (nil if the plugin
+-- never switched branches). :ReviewClose returns to it.
+local return_branch = nil
 
 function M.setup(opts)
   config.setup(opts)
@@ -308,7 +311,8 @@ function M.select_review_change()
         label = label .. "  @ " .. c.context
       end
       return label
-    end
+    end,
+    "Changes"
   )
 end
 
@@ -338,20 +342,29 @@ end
 function M.select_review_file()
   local r = s.get_review()
   if r == nil then
-    print("no active review")
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
     return
   end
 
   require("reviewer-nvim.pickers").pick(
     s.get_files(),
-    function (selected)
-      print("selected: " .. selected.path)
-      M.open_review_file(r, selected)
-    end,
-    function (f)
-      return M.file_label(f)
-    end
+    function (selected) M.open_review_file(r, selected) end,
+    M.file_label,
+    "Changed files"
   )
+end
+
+-- Picker label for a discussion:
+-- "path:12  alice: first line of the first comment  (+2 replies)".
+function M.discussion_label(d)
+  local first = (d.comments or {})[1] or {}
+  local body = (first.body or ""):match("^%s*([^\n]*)") or ""
+  local label = string.format("%s:%s  %s: %s", d.path or "?", tostring(d.line or "?"), first.author or "?", body)
+  local replies = #(d.comments or {}) - 1
+  if replies > 0 then
+    label = label .. string.format("  (+%d %s)", replies, replies == 1 and "reply" or "replies")
+  end
+  return label
 end
 
 -- Picker/list label for a changed file: "✓ [+12/-3] path".
@@ -364,22 +377,22 @@ end
 function M.select_review_discussion()
   local r = s.get_review()
   if r == nil then
-    print("no active review")
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
     return
   end
 
   r:set_discussions()
   s.set(r, nil, r:get_discussions(), nil)
+  if #(s.get_discussions() or {}) == 0 then
+    vim.notify("reviewer: no discussions on this review yet", vim.log.levels.INFO)
+    return
+  end
 
   require("reviewer-nvim.pickers").pick(
     s.get_discussions(),
-    function (selected)
-      print("selected: " .. selected.path)
-      M.open_review_discussion(r, selected)
-    end,
-    function (d)
-      return d.path .. ": " .. d.comments[1].body
-    end
+    function (selected) M.open_review_discussion(r, selected) end,
+    M.discussion_label,
+    "Discussions"
   )
 end
 
@@ -395,7 +408,8 @@ end
 -- never touches local commits. Returns true on success; on failure reports
 -- the error and returns false.
 function M.checkout_review(review)
-  if helpers.current_branch() == review.source_branch then return true end
+  local current = helpers.current_branch()
+  if current == review.source_branch then return true end
   helpers.progress(string.format("checking out %s for #%s…", review.source_branch, tostring(review.review_id)))
   local ok, err = pcall(function() review:checkout() end)
   helpers.progress(nil)
@@ -406,7 +420,51 @@ function M.checkout_review(review)
     return false
   end
   vim.cmd("checktime") -- reload open buffers that changed with the branch
+  -- Keep the branch the user was on before the *first* review, so switching
+  -- between reviews and then closing goes back to where they started.
+  return_branch = return_branch or current
   return true
+end
+
+-- Forget the review, remove every decoration, close the plugin's buffers
+-- and (with return_to_branch) check out the branch you were on before.
+function M.close_review()
+  local review = s.get_review()
+  if not review then
+    vim.notify("reviewer: no active review", vim.log.levels.WARN)
+    return
+  end
+  pcall(vim.api.nvim_del_augroup_by_name, "ReviewerNvimDecorate")
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(buf) then
+      if vim.startswith(vim.api.nvim_buf_get_name(buf), "reviewer://") or _reply_state[buf] then
+        _reply_state[buf] = nil
+        pcall(vim.api.nvim_buf_delete, buf, { force = true })
+      elseif vim.api.nvim_buf_is_loaded(buf) then
+        highlights.clear(buf)
+        indicators.clear(buf)
+      end
+    end
+  end
+  viewed_marker.clear_all()
+  viewed.reset()
+  s.clear()
+  nav.file, nav.discussion = 0, 0
+
+  local msg = string.format("reviewer: closed #%s", tostring(review.review_id or "?"))
+  local back = return_branch
+  return_branch = nil
+  if back and config.options.return_to_branch and helpers.current_branch() ~= back then
+    local res = vim.system({ "git", "checkout", back }, { text = true }):wait()
+    if res.code ~= 0 then
+      vim.notify(string.format("%s, but could not switch back to %s:\n%s",
+        msg, back, vim.trim(res.stderr or "")), vim.log.levels.WARN)
+      return
+    end
+    vim.cmd("checktime")
+    msg = msg .. ", back on " .. back
+  end
+  vim.notify(msg, vim.log.levels.INFO)
 end
 
 function M.load_review(review)
@@ -821,7 +879,8 @@ function M.select_review()
       local ok, st = pcall(function() return r:get_state() end)
       local state  = (ok and st and st ~= "") and ("  [" .. st .. "]") or ""
       return id .. author .. "  " .. r.title .. state
-    end
+    end,
+    "Reviews"
   )
 end
 
@@ -851,7 +910,7 @@ end
 
 if config.options.debug == true then
   function M.cli_test_func()
-    for name, value in pairs(reviewer_native) do
+    for name, value in pairs(helpers.native()) do
       print("plugin funcs")
       print("plugin funcs: ", name .. ": " .. type(value))
     end

@@ -253,18 +253,18 @@ describe("reviewer-nvim.pickers", function ()
       package.loaded["fzf-lua"] = nil
     end)
 
-    it("calls fzf.fzf_exec with a list of display labels", function ()
+    it("calls fzf.fzf_exec with '<index>\\t<label>' entries (only the label is shown)", function ()
       local items = { { title = "PR #1" }, { title = "PR #2" } }
       pickers.pick(items, function (selected) end)
       assert.spy(fzf_exec_spy).was_called()
-      assert.are.same({ "PR #1", "PR #2" }, captured_labels)
+      assert.are.same({ "1\tPR #1", "2\tPR #2" }, captured_labels)
     end)
 
     it("calls on_select with the correct item when a label is chosen", function ()
       local item = { title = "PR #42" }
       local on_select_spy = spy.new(function () end)
       pickers.pick({ item }, on_select_spy)
-      captured_actions["default"]({ "PR #42" })
+      captured_actions["default"]({ "1\tPR #42" })
       assert.spy(on_select_spy).was_called_with(item)
     end)
 
@@ -272,8 +272,42 @@ describe("reviewer-nvim.pickers", function ()
       local item = { title = "[feat] dark-mode (#42)" }
       local on_select_spy = spy.new(function () end)
       pickers.pick({ item }, on_select_spy)
-      captured_actions["default"]({ "[feat] dark-mode (#42)" })
+      captured_actions["default"]({ "1\t[feat] dark-mode (#42)" })
       assert.spy(on_select_spy).was_called_with(item)
+    end)
+  end)
+
+  describe("prompts and duplicate labels", function ()
+    local config
+    before_each(function ()
+      config = require("reviewer-nvim.config")
+      package.loaded["reviewer-nvim.pickers"] = nil
+    end)
+    after_each(function ()
+      config.options.picker = "native"
+      package.loaded["fzf-lua"] = nil
+    end)
+
+    it("native picker shows what is being picked", function ()
+      config.options.picker = "native"
+      local seen
+      local s = stub(vim.ui, "select", function (_, opts) seen = opts.prompt end)
+      require("reviewer-nvim.pickers").pick({ { title = "x" } }, function () end, nil, "Changed files")
+      s:revert()
+      assert.are.equal("Changed files", seen)
+    end)
+
+    it("fzf-lua returns the item that was picked even when labels repeat", function ()
+      config.options.picker = "fzf-lua"
+      local entries, opts
+      package.loaded["fzf-lua"] = { fzf_exec = function (e, o) entries, opts = e, o end }
+      local a, b = { title = "nit" }, { title = "nit" }
+      local got
+      require("reviewer-nvim.pickers").pick({ a, b }, function (item) got = item end, nil, "Discussions")
+      assert.same({ "1\tnit", "2\tnit" }, entries)
+      assert.are.equal("Discussions> ", opts.prompt)
+      opts.actions.default({ entries[2] })
+      assert.are.equal(b, got)
     end)
   end)
 end)

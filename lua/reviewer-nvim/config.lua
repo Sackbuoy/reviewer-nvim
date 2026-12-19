@@ -20,6 +20,7 @@ M.defaults = {
   -- Behaviour
   checkout_on_load     = true,    -- check out the source branch (gh pr checkout / glab mr checkout) on load
   confirm_approve      = true,    -- ask before :ReviewApprove approves
+  return_to_branch     = true,    -- :ReviewClose checks out the branch you were on before the review
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
 
   -- :ReviewChangeNext / :ReviewChangePrev past the last/first change of a file:

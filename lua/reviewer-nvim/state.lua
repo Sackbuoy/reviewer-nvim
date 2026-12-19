@@ -23,6 +23,12 @@ function _state.get_files()
   return _state.files
 end
 
+-- Forget the active review entirely.
+function _state.clear()
+  _state.review, _state.comments, _state.discussions, _state.files, _state.hunk_starts =
+    nil, nil, nil, nil, nil
+end
+
 function _state.set_hunk_starts(starts)
   _state.hunk_starts = starts
 end

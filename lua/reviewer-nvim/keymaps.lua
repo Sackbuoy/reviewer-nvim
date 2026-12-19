@@ -22,6 +22,7 @@ M.actions = {
   base_file_vsplit = "vertical ReviewFileTarget",
   submit        = "ReviewSubmit",
   approve       = "ReviewApprove",
+  close         = "ReviewClose",
 }
 
 M.mapped = {}

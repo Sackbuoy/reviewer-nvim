@@ -409,6 +409,125 @@ describe("reviewer-nvim (workflow)", function ()
     end)
   end)
 
+  describe("close_review()", function ()
+    local helpers, orig_branch_fn, orig_system, branch, git_calls
+
+    before_each(function ()
+      helpers = require("reviewer-nvim.helpers")
+      orig_branch_fn, orig_system = helpers.current_branch, vim.system
+      branch = "my-work"
+      helpers.current_branch = function () return branch end
+      git_calls = {}
+      vim.system = function (cmd)
+        table.insert(git_calls, cmd)
+        return { wait = function () branch = cmd[3]; return { code = 0, stderr = "" } end }
+      end
+    end)
+
+    after_each(function ()
+      helpers.current_branch, vim.system = orig_branch_fn, orig_system
+      require("reviewer-nvim.config").options.return_to_branch = true
+    end)
+
+    -- Pick a review the way :ReviewSelect does: checkout, then load.
+    local function pick(r)
+      r.review_id = 9
+      r.checkout = function () branch = r.source_branch end
+      assert.is_true(M.checkout_review(r))
+      M.load_review(r)
+    end
+
+    it("warns when there is no review", function ()
+      M.close_review()
+      assert.stub(notify_stub).was_called_with("reviewer: no active review", vim.log.levels.WARN)
+    end)
+
+    it("forgets the review and stops decorating buffers", function ()
+      local r = make_review({}, { files = files })
+      pick(r)
+      vim.cmd("edit " .. FILE_A)
+      local buf = vim.api.nvim_get_current_buf()
+      M.close_review()
+      assert.is_nil(state.get_review())
+      assert.is_nil(state.get_files())
+      assert.spy(hl_stub.clear).was_called_with(buf)
+      assert.spy(ind_stub.clear).was_called_with(buf)
+      assert.has_error(function () vim.api.nvim_get_autocmds({ group = "ReviewerNvimDecorate" }) end)
+      assert.are.equal("", vim.api.nvim_get_option_value("winbar", { scope = "local", win = 0 }))
+    end)
+
+    it("wipes the plugin's own buffers (overview, base versions, popups)", function ()
+      local r = make_review({}, { files = files })
+      pick(r)
+      local ob = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_name(ob, "reviewer://overview")
+      M.close_review()
+      assert.is_false(vim.api.nvim_buf_is_valid(ob))
+    end)
+
+    it("checks out the branch you were on before the review", function ()
+      local r = make_review({}, { files = files })
+      pick(r)
+      assert.are.equal("s", branch)
+      M.close_review()
+      assert.same({ "git", "checkout", "my-work" }, git_calls[1])
+      assert.stub(notify_stub).was_called_with("reviewer: closed #9, back on my-work", vim.log.levels.INFO)
+    end)
+
+    it("goes back to where you started even after switching between reviews", function ()
+      pick(make_review({}, { files = files }))
+      local r2 = make_review({}, { files = files })
+      r2.source_branch = "other"
+      pick(r2)
+      M.close_review()
+      assert.same({ "git", "checkout", "my-work" }, git_calls[1])
+    end)
+
+    it("does not switch branches when the plugin never did", function ()
+      branch = "s" -- already on the review's branch
+      pick(make_review({}, { files = files }))
+      M.close_review()
+      assert.are.equal(0, #git_calls)
+      assert.stub(notify_stub).was_called_with("reviewer: closed #9", vim.log.levels.INFO)
+    end)
+
+    it("stays put with return_to_branch = false", function ()
+      require("reviewer-nvim.config").options.return_to_branch = false
+      pick(make_review({}, { files = files }))
+      M.close_review()
+      assert.are.equal(0, #git_calls)
+    end)
+
+    it("still closes, and explains, when switching back fails", function ()
+      pick(make_review({}, { files = files }))
+      vim.system = function ()
+        return { wait = function () return { code = 1, stderr = "error: Your local changes would be overwritten\n" } end }
+      end
+      M.close_review()
+      assert.is_nil(state.get_review())
+      assert.stub(notify_stub).was_called_with(
+        "reviewer: closed #9, but could not switch back to my-work:\nerror: Your local changes would be overwritten",
+        vim.log.levels.WARN)
+    end)
+  end)
+
+  describe("discussion_label()", function ()
+    it("shows where, who, the first line and the reply count", function ()
+      local d = { path = "a.lua", line = 12, comments = {
+        { author = "alice", body = "nit: rename this\nbecause reasons" },
+        { author = "bob", body = "ok" }, { author = "alice", body = "thanks" },
+      } }
+      assert.are.equal("a.lua:12  alice: nit: rename this  (+2 replies)", M.discussion_label(d))
+    end)
+
+    it("says 'reply' for one and nothing for none", function ()
+      local one = { path = "a.lua", line = 1, comments = { { author = "a", body = "x" }, { author = "b", body = "y" } } }
+      assert.truthy(M.discussion_label(one):find("(+1 reply)", 1, true))
+      local none = { path = "a.lua", line = 1, comments = { { author = "a", body = "x" } } }
+      assert.are.equal("a.lua:1  a: x", M.discussion_label(none))
+    end)
+  end)
+
   describe("comment() / start_reply()", function ()
     it("comment('vsplit') opens the thread in a split with a '> ' line ready", function ()
       load({}, { files = files })

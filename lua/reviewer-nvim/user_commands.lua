@@ -79,6 +79,11 @@ command("ReviewSubmit", function ()
 end, {}
 )
 
+command("ReviewClose", function ()
+  require("reviewer-nvim").close_review()
+end, {}
+)
+
 command("ReviewApprove", function ()
   require("reviewer-nvim").approve()
 end, {}
@@ -133,6 +138,7 @@ local SUBCOMMANDS = {
   base        = "ReviewFileTarget",
   submit      = "ReviewSubmit",
   approve     = "ReviewApprove",
+  close       = "ReviewClose",
 }
 
 local function subcommand_names()

@@ -3,7 +3,7 @@ local COMMANDS = {
   "ReviewFileTarget",
   "ReviewChangeSelect", "ReviewChangeNext", "ReviewChangePrev",
   "ReviewFileNext", "ReviewFilePrev", "ReviewDiscussionNext", "ReviewDiscussionPrev",
-  "ReviewSubmit", "ReviewApprove",
+  "ReviewSubmit", "ReviewApprove", "ReviewClose",
   "ReviewFileViewed", "ReviewFileNextUnviewed", "ReviewComment", "Review",
 }
 
