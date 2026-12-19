@@ -1,15 +1,52 @@
 local M = {}
 
 local reviewer_map = {}
-local reviewer_native = require('libreviewer_native')
 
--- Returns the upstream (origin) URL of the git repo in the current
--- working directory, or nil + error message on failure.
-function M.get_git_upstream_url()
+-- Error message without the Lua source location or mlua's "runtime error: "
+-- prefix, and without a traceback: what a user needs to see.
+function M.clean_error(err)
+  local msg = tostring(err)
+  msg = msg:gsub("\nstack traceback:.*$", "")
+  for _ = 1, 3 do
+    msg = msg:gsub("^runtime error: ", "")
+    msg = msg:gsub("^Vim:Lua :command callback: ", "")
+    msg = msg:gsub("^[^\n]-%.lua:%d+: ", "")
+  end
+  return msg
+end
+
+-- Report an error from a user action as a single notification.
+function M.report_error(err)
+  vim.notify("reviewer: " .. M.clean_error(err), vim.log.levels.ERROR)
+end
+
+-- Wrap `fn` so errors become a notification instead of a stack trace.
+function M.guard(fn)
+  return function (...)
+    local ok, err = pcall(fn, ...)
+    if not ok then M.report_error(err) end
+  end
+end
+
+-- Name of the currently checked-out branch, or nil (detached HEAD, not a repo).
+function M.current_branch()
+  local out = vim.fn.systemlist({ "git", "rev-parse", "--abbrev-ref", "HEAD" })
+  if vim.v.shell_error ~= 0 or not out[1] or out[1] == "HEAD" then return nil end
+  return out[1]
+end
+
+local function remote_name()
   local git_remote = os.getenv("GIT_REMOTE")
   if git_remote == nil or git_remote == "" then
     git_remote = require("reviewer-nvim.config").options.remote or "origin"
   end
+  return git_remote
+end
+
+-- Returns the upstream (origin) URL of the git repo in the current
+-- working directory, or nil + error message on failure.
+function M.get_git_upstream_url()
+  local git_remote = remote_name()
   local command = "git config --get remote." .. git_remote .. ".url 2>&1"
   local handle = io.popen(command)
   if not handle then
@@ -22,35 +59,27 @@ function M.get_git_upstream_url()
   result = result:gsub("%s+$", "") -- trim trailing whitespace/newline
 
   if not ok or result == "" then
-    return nil, "no upstream URL found (not a git repo, or no origin set): " .. result
+    return nil, string.format(
+      "no git remote '%s' here. Open Neovim inside the repository, or set remote = \"...\" in setup() (or $GIT_REMOTE)",
+      git_remote)
   end
 
   return result
 end
 
-function M.git_checkout(branch)
-  local result = vim.system({ "git", "checkout", branch }):wait()
-  if result.code ~= 0 then
-    vim.notify("git checkout failed: " .. result.stderr, vim.log.levels.ERROR)
-  end
-end
-
--- create reviewer or use cache if it already exists for the current upstream_url
+-- Reviewer for the current repo's remote (cached per URL). The review list is
+-- not fetched here: callers call r:set_reviews() when they need fresh data.
 function M.reviewer()
   local upstream_url, err = M.get_git_upstream_url()
   if not upstream_url then
-    error("could not get upstream URL: " .. err)
+    error(err, 0)
   end
 
-  local r
-  if reviewer_map[upstream_url] then
-    r = reviewer_map[upstream_url]
-  else
-    r = reviewer_native.new_reviewer(upstream_url)
-    r:set_reviews() -- fetch from API on first use
+  local r = reviewer_map[upstream_url]
+  if not r then
+    r = require("libreviewer_native").new_reviewer(upstream_url)
     reviewer_map[upstream_url] = r
   end
-
   return r
 end
 

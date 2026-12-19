@@ -47,6 +47,8 @@ impl Reviewer for GithubReviewer {
         let args = [
             "pr",
             "list",
+            "--limit",
+            "100",
             "--json",
             "url,number,state,title,body,headRefName,headRefOid,baseRefName,author",
             "--jq",

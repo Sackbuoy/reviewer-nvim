@@ -20,7 +20,8 @@ M.defaults = {
   remote    = "origin", -- git remote used to find the forge; $GIT_REMOTE overrides
 
   -- Behaviour
-  checkout_on_load     = true,    -- git checkout source branch when a review is loaded
+  checkout_on_load     = true,    -- check out the source branch (gh pr checkout / glab mr checkout) on load
+  confirm_approve      = true,    -- ask before :ReviewApprove approves
   auto_show_discussion = false,   -- open discussion popup when jumping to a discussion line
 
   -- :ReviewChangeNext / :ReviewChangePrev past the last/first change of a file:

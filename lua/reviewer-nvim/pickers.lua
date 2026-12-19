@@ -67,7 +67,7 @@ function M.pick(items, on_select, display_fn)
   if not pick then
     error("unknown picker: " .. tostring(config.options.picker))
   end
-  pick(items, on_select, display_fn)
+  pick(items, require("reviewer-nvim.helpers").guard(on_select), display_fn)
 end
 
 return M

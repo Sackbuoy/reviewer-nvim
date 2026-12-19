@@ -524,6 +524,17 @@ impl Review {
         }
     }
 
+    /// Check out the review's source branch with the forge CLI, which fetches
+    /// the branch first and handles forks (plain `git checkout` does neither).
+    pub fn checkout(&self) -> Result<(), String> {
+        let id = self.review_id.to_string();
+        let args: [&str; 3] = match self.platform {
+            Platform::Github => ["pr", "checkout", &id],
+            Platform::Gitlab => ["mr", "checkout", &id],
+        };
+        util::execute_bin(&self.bin, &args).map(|_| ())
+    }
+
     pub fn approve(&self) -> Result<(), String> {
         match self.platform {
             Platform::Github => {
@@ -628,6 +639,9 @@ impl LuaUserData for Review {
         });
         methods.add_method("approve", |_, this, ()| {
             this.approve().map_err(LuaError::RuntimeError)
+        });
+        methods.add_method("checkout", |_, this, ()| {
+            this.checkout().map_err(LuaError::RuntimeError)
         });
     }
 }

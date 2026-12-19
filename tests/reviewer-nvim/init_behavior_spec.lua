@@ -100,7 +100,6 @@ describe("reviewer-nvim (behaviour)", function ()
     state.hunk_starts = nil
 
     -- Prevent helpers from hitting the network
-    helpers.git_checkout = spy.new(function () end)
     helpers.reviewer     = function () error("helpers.reviewer called unexpectedly") end
   end)
 
@@ -299,17 +298,160 @@ describe("reviewer-nvim (behaviour)", function ()
   end)
 
   -- -----------------------------------------------------------------------
+  -- M.select_review(): fresh list, checkout before load, abort on failure
+  -- -----------------------------------------------------------------------
+
+  describe("M.select_review()", function ()
+    local reviewer, picked, notify_stub, orig_pickers, orig_current_branch, cfg
+
+    before_each(function ()
+      cfg = require("reviewer-nvim.config")
+      cfg.options.checkout_on_load = true
+      reviewer = {
+        reviews = {},
+        set_reviews = spy.new(function () end),
+        get_reviews = function (self) return self.reviews end,
+      }
+      helpers.reviewer = function () return reviewer end
+      orig_current_branch = helpers.current_branch
+      helpers.current_branch = function () return "main" end
+      orig_pickers = package.loaded["reviewer-nvim.pickers"]
+      picked = nil
+      package.loaded["reviewer-nvim.pickers"] = {
+        pick = function (items, on_select) picked = { items = items, on_select = on_select } end,
+      }
+      notify_stub = stub(vim, "notify")
+      M.load_review = spy.new(function () end)
+      M.open_review_description = spy.new(function () end)
+    end)
+
+    after_each(function ()
+      notify_stub:revert()
+      helpers.current_branch = orig_current_branch
+      package.loaded["reviewer-nvim.pickers"] = orig_pickers
+      cfg.options.checkout_on_load = true
+    end)
+
+    local function review_with(checkout)
+      local r = make_review({ source_branch = "feature/x" })
+      r.review_id = 12
+      r.checkout = spy.new(checkout or function () end)
+      return r
+    end
+
+    it("fetches the review list every time, so new reviews show up", function ()
+      reviewer.reviews = { review_with() }
+      M.select_review()
+      M.select_review()
+      assert.spy(reviewer.set_reviews).was_called(2)
+    end)
+
+    it("says so when there are no open reviews instead of showing an empty picker", function ()
+      M.select_review()
+      assert.is_nil(picked)
+      assert.stub(notify_stub).was_called_with("reviewer: no open reviews for this repository", vim.log.levels.INFO)
+    end)
+
+    it("checks the branch out with the forge CLI before loading", function ()
+      local r = review_with()
+      reviewer.reviews = { r }
+      M.select_review()
+      picked.on_select(r)
+      assert.spy(r.checkout).was_called()
+      assert.spy(M.load_review).was_called_with(r)
+      assert.spy(M.open_review_description).was_called_with(r)
+    end)
+
+    it("does not load the review when checkout fails, and says why", function ()
+      local r = review_with(function () error("runtime error: `gh pr checkout 12` failed: local changes would be overwritten") end)
+      reviewer.reviews = { r }
+      M.select_review()
+      picked.on_select(r)
+      assert.spy(M.load_review).was_not_called()
+      local errors = vim.tbl_filter(function (c) return c.refs[2] == vim.log.levels.ERROR end, notify_stub.calls)
+      assert.are.equal(1, #errors)
+      local msg = errors[1].refs[1]
+      assert.truthy(msg:find("was not loaded", 1, true))
+      assert.truthy(msg:find("local changes would be overwritten", 1, true))
+      assert.falsy(msg:find("runtime error", 1, true))
+    end)
+
+    it("skips checkout when the source branch is already checked out", function ()
+      local r = review_with()
+      helpers.current_branch = function () return "feature/x" end
+      reviewer.reviews = { r }
+      M.select_review()
+      picked.on_select(r)
+      assert.spy(r.checkout).was_not_called()
+      assert.spy(M.load_review).was_called()
+    end)
+
+    it("skips checkout when checkout_on_load = false", function ()
+      cfg.options.checkout_on_load = false
+      local r = review_with()
+      reviewer.reviews = { r }
+      M.select_review()
+      picked.on_select(r)
+      assert.spy(r.checkout).was_not_called()
+      assert.spy(M.load_review).was_called()
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
+  -- M.approve(): asks first
+  -- -----------------------------------------------------------------------
+
+  describe("M.approve()", function ()
+    local review, confirm_stub, notify_stub, cfg
+
+    before_each(function ()
+      cfg = require("reviewer-nvim.config")
+      cfg.options.confirm_approve = true
+      review = make_review({ title = "Add dark mode" })
+      review.review_id = 7
+      review.approve = spy.new(function () end)
+      state.set(review, {}, nil, nil)
+      notify_stub = stub(vim, "notify")
+    end)
+
+    after_each(function ()
+      if confirm_stub then confirm_stub:revert(); confirm_stub = nil end
+      notify_stub:revert()
+      cfg.options.confirm_approve = true
+    end)
+
+    it("defaults to asking", function ()
+      assert.is_true(cfg.defaults.confirm_approve)
+    end)
+
+    it("does not approve when the prompt is cancelled", function ()
+      confirm_stub = stub(vim.fn, "confirm").returns(2)
+      M.approve()
+      assert.stub(confirm_stub).was_called()
+      assert.truthy(confirm_stub.calls[1].refs[1]:find("#7", 1, true))
+      assert.spy(review.approve).was_not_called()
+    end)
+
+    it("approves when confirmed", function ()
+      confirm_stub = stub(vim.fn, "confirm").returns(1)
+      M.approve()
+      assert.spy(review.approve).was_called()
+    end)
+
+    it("does not ask when confirm_approve = false", function ()
+      cfg.options.confirm_approve = false
+      confirm_stub = stub(vim.fn, "confirm").returns(2)
+      M.approve()
+      assert.stub(confirm_stub).was_not_called()
+      assert.spy(review.approve).was_called()
+    end)
+  end)
+
+  -- -----------------------------------------------------------------------
   -- M.open_review_description()
   -- -----------------------------------------------------------------------
 
   describe("M.open_review_description()", function ()
-    it("checks out the review's source branch", function ()
-      local review = make_review({ source_branch = "feature/dark-mode" })
-      state.set(review, {}, nil, nil)
-      M.open_review_description(review)
-      assert.spy(helpers.git_checkout).was_called_with("feature/dark-mode")
-    end)
-
     it("opens the description buffer", function ()
       local review = make_review()
       state.set(review, {}, nil, nil)

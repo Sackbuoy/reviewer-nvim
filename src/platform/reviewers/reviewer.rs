@@ -19,7 +19,7 @@ pub fn new_reviewer(origin: String) -> Result<ReviewerKind, String> {
             Err(err) => Err(err),
         }
     } else {
-        Err(format!("cannot detect review platform with URL: {}", origin))
+        Err(format!("unsupported git host in remote URL {} (only GitHub and GitLab are supported)", origin))
     }
 }
 

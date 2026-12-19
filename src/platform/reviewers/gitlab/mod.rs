@@ -38,6 +38,8 @@ impl Reviewer for GitlabReviewer {
         let args = [
             "mr",
             "list",
+            "--per-page",
+            "100",
             "-F",
             "json",
             "--jq",

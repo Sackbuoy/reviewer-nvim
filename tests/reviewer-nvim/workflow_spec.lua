@@ -56,7 +56,6 @@ describe("reviewer-nvim (workflow)", function ()
     viewed = require("reviewer-nvim.viewed")
     state = require("reviewer-nvim.state")
     state.review, state.comments, state.discussions, state.files, state.hunk_starts = nil, nil, nil, nil, nil
-    require("reviewer-nvim.helpers").git_checkout = function () end
     require("reviewer-nvim.config").options.mark_viewed_on_open = true
     notify_stub = stub(vim, "notify")
   end)

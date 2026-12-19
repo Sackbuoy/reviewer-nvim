@@ -18,10 +18,7 @@ fn new_reviewer(_: &Lua, origin: String) -> LuaResult<ReviewerKind> {
     let r: ReviewerKind;
     match reviewer_result {
         Ok(val) => r = val,
-        Err(err) => {
-            println!("error: {}", err);
-            return Err(RuntimeError(err));
-        }
+        Err(err) => return Err(RuntimeError(err)),
     }
 
     Ok(r)

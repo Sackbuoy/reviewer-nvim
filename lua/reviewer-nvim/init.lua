@@ -330,10 +330,6 @@ function M.open_review_discussion(review, discussion)
 end
 
 function M.open_review_description(review)
-  print("selected: " .. review.title)
-  if config.options.checkout_on_load then
-    helpers.git_checkout(review.source_branch)
-  end
   desc.open(review, s.get_comments())
   local ob = vim.fn.bufnr(desc.OVERVIEW_BUFFER)
   if ob ~= -1 then M._attach_reply_keymaps(ob) end
@@ -387,10 +383,30 @@ function M.select_review_discussion()
   )
 end
 
--- return a list of reviews for the current repo
+-- return a list of open reviews for the current repo (fetched fresh)
 function M.list_reviews()
   local reviewer = helpers.reviewer()
+  reviewer:set_reviews()
   return reviewer:get_reviews()
+end
+
+-- Check out the review's source branch with gh/glab (fetches it first, handles
+-- forks). Skipped when already on that branch, so reviewing your own branch
+-- never touches local commits. Returns true on success; on failure reports
+-- the error and returns false.
+function M.checkout_review(review)
+  if helpers.current_branch() == review.source_branch then return true end
+  vim.notify(string.format("reviewer: checking out %s for #%s…", review.source_branch, tostring(review.review_id)))
+  vim.cmd("redraw")
+  local ok, err = pcall(function() review:checkout() end)
+  if not ok then
+    vim.notify(string.format(
+      "reviewer: could not check out %s, so review #%s was not loaded:\n%s",
+      review.source_branch, tostring(review.review_id), helpers.clean_error(err)), vim.log.levels.ERROR)
+    return false
+  end
+  vim.cmd("checktime") -- reload open buffers that changed with the branch
+  return true
 end
 
 function M.load_review(review)
@@ -759,11 +775,18 @@ function M.approve()
     vim.notify("reviewer: no active review", vim.log.levels.WARN)
     return
   end
+  if config.options.confirm_approve then
+    local prompt = string.format("Approve #%s \"%s\"?", tostring(review.review_id), review.title or "")
+    if vim.fn.confirm(prompt, "&Approve\n&Cancel", 2) ~= 1 then
+      vim.notify("reviewer: not approved", vim.log.levels.INFO)
+      return
+    end
+  end
   local ok, err = pcall(function()
     review:approve()
   end)
   if not ok then
-    vim.notify("reviewer: failed to approve: " .. tostring(err), vim.log.levels.ERROR)
+    vim.notify("reviewer: " .. helpers.clean_error(err), vim.log.levels.ERROR)
     return
   end
   vim.notify("reviewer: approved ✓", vim.log.levels.INFO)
@@ -771,12 +794,16 @@ end
 
 -- Open configured picker to select a review
 function M.select_review()
-  local reviewer = helpers.reviewer()
-  local reviews = reviewer:get_reviews()
+  local reviews = M.list_reviews()
+  if #reviews == 0 then
+    vim.notify("reviewer: no open reviews for this repository", vim.log.levels.INFO)
+    return
+  end
 
   require("reviewer-nvim.pickers").pick(
     reviews,
     function(selected)
+      if config.options.checkout_on_load and not M.checkout_review(selected) then return end
       M.load_review(selected)
       M.open_review_description(selected)
     end,

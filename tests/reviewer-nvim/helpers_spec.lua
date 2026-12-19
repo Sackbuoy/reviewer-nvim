@@ -124,54 +124,45 @@ describe("reviewer-nvim.helpers", function ()
     end)
   end)
 
-  describe("git_checkout(branch)", function ()
-    local orig_system
-    local notify_stub
-
-    before_each(function ()
-      orig_system = vim.system
-      notify_stub = stub(vim, "notify")
+  describe("clean_error()", function ()
+    it("strips mlua's prefix, the Lua location and the traceback", function ()
+      local raw = "runtime error: `gh pr list` failed: not logged in\nstack traceback:\n\t[C]: in ?"
+      assert.are.equal("`gh pr list` failed: not logged in", helpers.clean_error(raw))
     end)
 
-    after_each(function ()
-      vim.system = orig_system
-      notify_stub:revert()
+    it("strips a :command callback wrapper and source location", function ()
+      local raw = "Vim:Lua :command callback: .../lua/reviewer-nvim/helpers.lua:42: no git remote 'origin' here"
+      assert.are.equal("no git remote 'origin' here", helpers.clean_error(raw))
     end)
 
-    local function fake_system(code, stderr)
-      return function (cmd)
-        return { wait = function (_) return { code = code, stderr = stderr } end }
-      end
-    end
+    it("leaves plain messages alone", function ()
+      assert.are.equal("boom", helpers.clean_error("boom"))
+    end)
+  end)
 
-    it("calls vim.system with { 'git', 'checkout', <branch> }", function ()
-      local captured
-      vim.system = function (cmd)
-        captured = cmd
-        return { wait = function (_) return { code = 0, stderr = "" } end }
-      end
-      helpers.git_checkout("feature-branch")
-      assert.are.same({ "git", "checkout", "feature-branch" }, captured)
+  describe("guard()", function ()
+    it("turns an error into one ERROR notification", function ()
+      local n = stub(vim, "notify")
+      helpers.guard(function () error("runtime error: nope") end)()
+      assert.stub(n).was_called_with("reviewer: nope", vim.log.levels.ERROR)
+      n:revert()
     end)
 
-    it("notifies with ERROR level when git exits with a non-zero code", function ()
-      vim.system = fake_system(1, "error: pathspec 'bad' did not match")
-      helpers.git_checkout("bad")
-      assert.stub(notify_stub).was_called()
-      assert.are.equal(vim.log.levels.ERROR, notify_stub.calls[1].refs[2])
+    it("passes arguments through and stays quiet on success", function ()
+      local n = stub(vim, "notify")
+      local got
+      helpers.guard(function (x) got = x end)(42)
+      assert.are.equal(42, got)
+      assert.stub(n).was_not_called()
+      n:revert()
     end)
+  end)
 
-    it("does not notify when git exits with code 0", function ()
-      vim.system = fake_system(0, "")
-      helpers.git_checkout("main")
-      assert.stub(notify_stub).was_not_called()
-    end)
-
-    it("includes the stderr output in the error notification", function ()
-      vim.system = fake_system(1, "pathspec 'ghost' did not match any file")
-      helpers.git_checkout("ghost")
-      local msg = notify_stub.calls[1].refs[1]
-      assert.truthy(msg:find("pathspec 'ghost' did not match any file", 1, true))
+  describe("current_branch()", function ()
+    it("returns the checked-out branch name in a git repo", function ()
+      local b = helpers.current_branch()
+      assert.is_string(b)
+      assert.are_not.equal("", b)
     end)
   end)
 
@@ -181,7 +172,7 @@ describe("reviewer-nvim.helpers", function ()
     local new_reviewer_spy
 
     before_each(function ()
-      native = package.loaded["libreviewer_native"]
+      native = require("libreviewer_native")
       orig_new_reviewer = native.new_reviewer
 
       -- Default URL so tests that don't care about it still work
@@ -215,11 +206,18 @@ describe("reviewer-nvim.helpers", function ()
       assert.spy(new_reviewer_spy).was_called_with("https://github.com/u/r.git")
     end)
 
-    it("calls set_reviews() on a freshly created reviewer", function ()
+    it("does not fetch reviews itself (callers fetch fresh lists)", function ()
       local set_reviews_spy = spy.new(function (_) end)
       native.new_reviewer = function (_) return { set_reviews = set_reviews_spy } end
       helpers.reviewer()
-      assert.spy(set_reviews_spy).was_called()
+      assert.spy(set_reviews_spy).was_not_called()
+    end)
+
+    it("errors with a readable message when there is no remote", function ()
+      helpers.get_git_upstream_url = function () return nil, "no git remote 'origin' here" end
+      local ok, err = pcall(helpers.reviewer)
+      assert.is_false(ok)
+      assert.are.equal("no git remote 'origin' here", err)
     end)
 
     it("returns the cached reviewer on a second call for the same upstream URL", function ()

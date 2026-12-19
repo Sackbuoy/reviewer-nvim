@@ -1,20 +1,30 @@
-vim.api.nvim_create_user_command("ReviewSelect", function ()
+-- Every command reports failures as a single notification, not a stack trace.
+local function command(name, fn, opts)
+  vim.api.nvim_create_user_command(name, require("reviewer-nvim.helpers").guard(fn), opts or {})
+end
+
+command("ReviewSelect", function ()
   require("reviewer-nvim").select_review()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewFileSelect", function ()
+command("ReviewFileSelect", function ()
   require("reviewer-nvim").select_review_file()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDiscussionSelect", function ()
+command("ReviewDiscussionSelect", function ()
   require("reviewer-nvim").select_review_discussion()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDescription", function ()
-  vim.api.nvim_set_current_buf(vim.fn.bufnr(require("reviewer-nvim.ui.description").OVERVIEW_BUFFER))
+command("ReviewDescription", function ()
+  local buf = vim.fn.bufnr(require("reviewer-nvim.ui.description").OVERVIEW_BUFFER)
+  if buf == -1 then
+    vim.notify("reviewer: no active review (:ReviewSelect to pick one)", vim.log.levels.WARN)
+    return
+  end
+  vim.api.nvim_set_current_buf(buf)
 end, {}
 )
 
@@ -29,7 +39,7 @@ end
 
 -- :ReviewFileTarget opens in the current window; :vertical / :horizontal / :tab
 -- open it in a split or tab.
-vim.api.nvim_create_user_command("ReviewFileTarget", function (opts)
+command("ReviewFileTarget", function (opts)
   local r = require("reviewer-nvim")
   local how = layout(opts.smods)
   if how == "tab" then
@@ -44,64 +54,64 @@ vim.api.nvim_create_user_command("ReviewFileTarget", function (opts)
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewFileNext", function ()
+command("ReviewFileNext", function ()
   require("reviewer-nvim").next_file()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewFilePrev", function ()
+command("ReviewFilePrev", function ()
   require("reviewer-nvim").prev_file()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDiscussionNext", function ()
+command("ReviewDiscussionNext", function ()
   require("reviewer-nvim").next_discussion()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewDiscussionPrev", function ()
+command("ReviewDiscussionPrev", function ()
   require("reviewer-nvim").prev_discussion()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewSubmit", function ()
+command("ReviewSubmit", function ()
   require("reviewer-nvim").submit()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewApprove", function ()
+command("ReviewApprove", function ()
   require("reviewer-nvim").approve()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewChangeSelect", function ()
+command("ReviewChangeSelect", function ()
   require("reviewer-nvim").select_review_change()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewChangeNext", function ()
+command("ReviewChangeNext", function ()
   require("reviewer-nvim").next_change()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewChangePrev", function ()
+command("ReviewChangePrev", function ()
   require("reviewer-nvim").prev_change()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewFileViewed", function ()
+command("ReviewFileViewed", function ()
   require("reviewer-nvim").toggle_viewed()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewFileNextUnviewed", function ()
+command("ReviewFileNextUnviewed", function ()
   require("reviewer-nvim").next_unviewed_file()
 end, {}
 )
 
 -- :ReviewComment opens the thread on the cursor line (or starts one) in a
 -- popup, ready to type; :vertical / :horizontal open it in a split instead.
-vim.api.nvim_create_user_command("ReviewComment", function (opts)
+command("ReviewComment", function (opts)
   local how = layout(opts.smods)
   require("reviewer-nvim").comment(how ~= "tab" and how or nil)
 end, {}
@@ -131,7 +141,7 @@ local function subcommand_names()
   return names
 end
 
-vim.api.nvim_create_user_command("Review", function (opts)
+command("Review", function (opts)
   local sub = opts.fargs[1]
   if not sub then
     vim.notify("reviewer: usage :Review <" .. table.concat(subcommand_names(), "|") .. ">", vim.log.levels.INFO)

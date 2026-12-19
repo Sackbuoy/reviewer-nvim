@@ -31,7 +31,7 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 
 | `:Review ...` | Command | What it does |
 | --- | --- | --- |
-| `select` | `:ReviewSelect` | pick a review for the current repo |
+| `select` | `:ReviewSelect` | pick an open review for the current repo and check out its branch with `gh pr checkout` / `glab mr checkout` (`checkout_on_load = false` to skip) |
 | `description` | `:ReviewDescription` | show the review overview buffer |
 | `next` / `prev` | `:ReviewChangeNext` / `:ReviewChangePrev` | jump to the next/previous change in the current file, with a message at the first/last one (`cross_file_navigation = true` continues into the next/previous file instead) |
 | `files` | `:ReviewFileSelect` | pick a changed file (✓ = viewed) |
@@ -42,7 +42,7 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 | `comment` | `:ReviewComment` | open the discussion on this line (or start one) and start typing; `<Esc>` / `q` if you only wanted to read it |
 | `base` | `:ReviewFileTarget` | show this file as it was before the review |
 | `submit` | `:ReviewSubmit` | send lines starting with `> ` |
-| `approve` | `:ReviewApprove` | approve the review |
+| `approve` | `:ReviewApprove` | approve the review (asks first; `confirm_approve = false` to skip) |
 
 Also: `:ReviewFileNext/Prev`, `:ReviewDiscussionNext/Prev`.
 

@@ -1,4 +1,3 @@
-use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::env;
@@ -21,18 +20,18 @@ pub fn execute_bin(bin: &String, args: &[&str]) -> Result<String, String> {
         cmd.arg(arg);
     }
 
-    let command_string = format!(
-        "{} {}",
-        cmd.get_program().to_string_lossy(),
-        cmd.get_args()
-            .map(OsStr::to_string_lossy)
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    // Short form for messages: "gh pr checkout 12" rather than the full path and jq filter.
+    let short = std::iter::once(
+        Path::new(bin).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| bin.clone()),
+    )
+    .chain(args.iter().take_while(|a| !a.starts_with('-')).take(3).map(|a| a.to_string()))
+    .collect::<Vec<_>>()
+    .join(" ");
 
-    let output = cmd
-        .output()
-        .expect(format!("Failed to execute command: {}", command_string).as_str());
+    let output = match cmd.output() {
+        Ok(o) => o,
+        Err(err) => return Err(format!("could not run `{}`: {}", short, err)),
+    };
 
     if !output.status.success() {
         let stderr: String;
@@ -40,10 +39,9 @@ pub fn execute_bin(bin: &String, args: &[&str]) -> Result<String, String> {
             Ok(val) => stderr = val,
             Err(err) => return Err(format!("failed to read stderr from command: {}", err)),
         };
-        return Err(format!(
-            "Failed to execute command: {}\nstderr: {}",
-            command_string, stderr
-        ));
+        let detail = stderr.trim();
+        let detail = if detail.is_empty() { format!("exit status {}", output.status) } else { detail.to_string() };
+        return Err(format!("`{}` failed: {}", short, detail));
     }
 
     let stdout: String;

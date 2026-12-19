@@ -189,6 +189,28 @@ describe("reviewer-nvim.user_commands", function ()
     end)
   end)
 
+  describe("error reporting", function ()
+    after_each(function () package.loaded["reviewer-nvim"] = nil end)
+
+    it("a failing command shows one notification instead of a stack trace", function ()
+      package.loaded["reviewer-nvim"] = {
+        select_review = function () error("runtime error: `gh pr list` failed: not logged in") end,
+      }
+      local n = stub(vim, "notify")
+      assert.has_no.errors(function () vim.cmd("ReviewSelect") end)
+      assert.stub(n).was_called_with("reviewer: `gh pr list` failed: not logged in", vim.log.levels.ERROR)
+      n:revert()
+    end)
+
+    it("ReviewDescription without a review warns instead of erroring", function ()
+      local n = stub(vim, "notify")
+      pcall(vim.api.nvim_buf_delete, vim.fn.bufnr("reviewer://overview"), { force = true })
+      assert.has_no.errors(function () vim.cmd("ReviewDescription") end)
+      assert.stub(n).was_called_with("reviewer: no active review (:ReviewSelect to pick one)", vim.log.levels.WARN)
+      n:revert()
+    end)
+  end)
+
   describe(":Review dispatcher", function ()
     it("completes subcommands by prefix", function ()
       local c = vim.fn.getcompletion("Review ne", "cmdline")
