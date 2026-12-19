@@ -47,6 +47,22 @@ describe("reviewer-nvim.keymaps", function ()
     end
   end)
 
+  it("waits until startup has finished, so <leader> uses the final mapleader", function ()
+    local started = km._started
+    km._started = function () return false end
+    local leader = vim.g.mapleader
+    vim.g.mapleader = nil                 -- setup() called before the config sets it
+    km.apply({ next = "<leader>zn" })
+    vim.g.mapleader = " "                 -- config sets it later in startup
+    assert.are.equal("", vim.fn.maparg("\\zn", "n"))
+    km._started = started
+    vim.api.nvim_exec_autocmds("VimEnter", { group = "ReviewerNvimKeymaps" })
+    assert.truthy(vim.fn.maparg(" zn", "n"):find("ReviewChangeNext", 1, true))
+    assert.are.equal("", vim.fn.maparg("\\zn", "n"))
+    km.apply(nil)
+    vim.g.mapleader = leader
+  end)
+
   it("setup() applies config.keymaps", function ()
     package.loaded["reviewer-nvim"] = nil
     local M = require("reviewer-nvim")
