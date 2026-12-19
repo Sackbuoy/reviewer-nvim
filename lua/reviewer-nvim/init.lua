@@ -128,11 +128,7 @@ local function find_discussion(file, line)
     local d = review:get_discussions_map()[file .. ":" .. tostring(line)]
     if d then return d end
   end
-  vim.notify(
-    "reviewer: no discussion found for " .. file .. ":" .. tostring(line),
-    vim.log.levels.WARN
-  )
-  return nil
+  return nil -- no thread yet: the caller offers to start one
 end
 
 -- Maps bufnr -> { discussion, win, review, file, line } for open discussion buffers.
@@ -203,7 +199,7 @@ function M.open_discussion(line, opts)
   end)
 end
 
-local function open_discussion_in_split(review, file, line, discussion, split_cmd)
+local function open_discussion_in_split(review, file, line, discussion, split_cmd, opts)
   local raw_lines
   if discussion then
     raw_lines = popup.discussion_lines(discussion)
@@ -219,6 +215,7 @@ local function open_discussion_in_split(review, file, line, discussion, split_cm
 
   _reply_state[buf] = { discussion = discussion, win = win, review = review, file = file, line = line }
   M._attach_reply_keymaps(buf)
+  if opts and opts.reply then M.start_reply() end
 
   vim.keymap.set("n", "q", function()
     if vim.api.nvim_win_is_valid(win) then
@@ -234,15 +231,15 @@ local function open_discussion_in_split(review, file, line, discussion, split_cm
   })
 end
 
-function M.open_discussion_split(line)
+function M.open_discussion_split(line, opts)
   with_review_and_file(function (review, file)
-    open_discussion_in_split(review, file, line, find_discussion(file, line), "split")
+    open_discussion_in_split(review, file, line, find_discussion(file, line), "split", opts)
   end)
 end
 
-function M.open_discussion_vsplit(line)
+function M.open_discussion_vsplit(line, opts)
   with_review_and_file(function (review, file)
-    open_discussion_in_split(review, file, line, find_discussion(file, line), "vsplit")
+    open_discussion_in_split(review, file, line, find_discussion(file, line), "vsplit", opts)
   end)
 end
 
@@ -597,10 +594,17 @@ function M.statusline()
   return table.concat(parts, " ")
 end
 
--- Open (or create) the discussion on the cursor line and start typing a reply.
-function M.comment()
+-- Open the discussion on the cursor line (or a new one) and start typing a
+-- reply. `layout` "split" / "vsplit" opens it in a split instead of a popup.
+function M.comment(layout)
   local line = vim.api.nvim_win_get_cursor(0)[1]
-  M.open_discussion(line, { reply = true })
+  if layout == "vsplit" then
+    M.open_discussion_vsplit(line, { reply = true })
+  elseif layout == "split" then
+    M.open_discussion_split(line, { reply = true })
+  else
+    M.open_discussion(line, { reply = true })
+  end
 end
 
 -- Add an empty "> " reply line at the end of the current reviewer buffer and
@@ -643,14 +647,14 @@ function M.submit()
   local reply_lines = {}
   local reply_indices = {} -- 0-indexed row numbers
   for i, line in ipairs(all_lines) do
-    if vim.startswith(line, "> ") then
+    if vim.startswith(line, "> ") and vim.trim(line:sub(3)) ~= "" then
       table.insert(reply_lines, line:sub(3))
       table.insert(reply_indices, i - 1)
     end
   end
 
   if #reply_lines == 0 then
-    vim.notify("reviewer: no lines starting with '> ' found", vim.log.levels.WARN)
+    vim.notify("reviewer: nothing to submit (write your text on a line starting with '> ')", vim.log.levels.WARN)
     return
   end
 

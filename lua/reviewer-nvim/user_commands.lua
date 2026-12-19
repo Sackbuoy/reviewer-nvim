@@ -27,21 +27,6 @@ local function layout(smods)
   return nil
 end
 
--- :ReviewDiscussionOpen opens a popup; :vertical / :horizontal open a split.
-vim.api.nvim_create_user_command("ReviewDiscussionOpen", function (opts)
-  local line = vim.api.nvim_win_get_cursor(0)[1]
-  local r = require("reviewer-nvim")
-  local how = layout(opts.smods)
-  if how == "vsplit" then
-    r.open_discussion_vsplit(line)
-  elseif how == "split" then
-    r.open_discussion_split(line)
-  else
-    r.open_discussion(line)
-  end
-end, {}
-)
-
 -- :ReviewFileTarget opens in the current window; :vertical / :horizontal / :tab
 -- open it in a split or tab.
 vim.api.nvim_create_user_command("ReviewFileTarget", function (opts)
@@ -114,8 +99,11 @@ vim.api.nvim_create_user_command("ReviewFileNextUnviewed", function ()
 end, {}
 )
 
-vim.api.nvim_create_user_command("ReviewComment", function ()
-  require("reviewer-nvim").comment()
+-- :ReviewComment opens the thread on the cursor line (or starts one) in a
+-- popup, ready to type; :vertical / :horizontal open it in a split instead.
+vim.api.nvim_create_user_command("ReviewComment", function (opts)
+  local how = layout(opts.smods)
+  require("reviewer-nvim").comment(how ~= "tab" and how or nil)
 end, {}
 )
 
@@ -130,7 +118,6 @@ local SUBCOMMANDS = {
   next        = "ReviewChangeNext",
   prev        = "ReviewChangePrev",
   comment     = "ReviewComment",
-  discussion  = "ReviewDiscussionOpen",
   viewed      = "ReviewFileViewed",
   unviewed    = "ReviewFileNextUnviewed",
   base        = "ReviewFileTarget",

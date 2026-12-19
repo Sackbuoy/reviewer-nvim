@@ -39,8 +39,7 @@ standalone command. See [user_commands.lua](./lua/reviewer-nvim/user_commands.lu
 | `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
 | `viewed` | `:ReviewFileViewed` | toggle the current file as viewed (shown as ✓/○ in the window's winbar, so it is always visible; `viewed_indicator = "eol"` puts it on line 1 instead, `false` hides it; `mark_viewed_on_open = true` auto-marks) |
 | `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not yet viewed |
-| `comment` | `:ReviewComment` | open the discussion on this line and start typing |
-| `discussion` | `:ReviewDiscussionOpen` | open the discussion on this line in a popup |
+| `comment` | `:ReviewComment` | open the discussion on this line (or start one) and start typing; `<Esc>` / `q` if you only wanted to read it |
 | `base` | `:ReviewFileTarget` | show this file as it was before the review |
 | `submit` | `:ReviewSubmit` | send lines starting with `> ` |
 | `approve` | `:ReviewApprove` | approve the review |
@@ -49,7 +48,7 @@ Also: `:ReviewFileNext/Prev`, `:ReviewDiscussionNext/Prev`.
 
 To open in a split or tab instead, prefix with a standard command modifier:
 `:vertical ReviewFileTarget`, `:horizontal ReviewFileTarget`, `:tab ReviewFileTarget`,
-`:vertical ReviewDiscussionOpen`, `:horizontal ReviewDiscussionOpen`
+`:vertical ReviewComment`, `:horizontal ReviewComment`
 (also works through the dispatcher: `:vertical Review base`).
 
 Writing comments: in a discussion popup (or the overview buffer) press `<CR>` to

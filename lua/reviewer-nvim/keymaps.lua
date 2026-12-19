@@ -18,7 +18,6 @@ M.actions = {
   next_unviewed = "ReviewFileNextUnviewed",
   toggle_viewed = "ReviewFileViewed",
   comment       = "ReviewComment",
-  discussion    = "ReviewDiscussionOpen",
   base_file     = "ReviewFileTarget",
   base_file_vsplit = "vertical ReviewFileTarget",
   submit        = "ReviewSubmit",

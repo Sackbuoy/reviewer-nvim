@@ -31,7 +31,7 @@ require("reviewer-nvim").setup({
     prev_discussion = "[n",
 
     -- the review loop
-    comment         = "<leader>rc",  -- open thread at cursor, start typing (<C-s> to send)
+    comment         = "<leader>rc",  -- open thread at cursor (or start one), start typing (<C-s> to send)
     toggle_viewed   = "<leader>rv",  -- mark file viewed/unviewed
 
     -- pickers
@@ -42,7 +42,6 @@ require("reviewer-nvim").setup({
 
     -- context
     description     = "<leader>ro",  -- overview
-    discussion      = "<leader>rt",  -- view thread at cursor
     base_file       = "<leader>rb",  -- file as it was before the review
     base_file_vsplit = "<leader>rB", -- same, in a vertical split
 
@@ -75,7 +74,7 @@ map("]n", "ReviewDiscussionNext",   "next discussion")
 map("[n", "ReviewDiscussionPrev",   "prev discussion")
 
 -- the review loop
-map("<leader>rc", "ReviewComment",    "comment at cursor")
+map("<leader>rc", "ReviewComment",    "open thread / comment at cursor")
 map("<leader>rv", "ReviewFileViewed", "toggle file viewed")
 
 -- pickers
@@ -86,7 +85,6 @@ map("<leader>rd", "ReviewDiscussionSelect", "select discussion")
 
 -- context
 map("<leader>ro", "ReviewDescription",          "go to description/overview")
-map("<leader>rt", "ReviewDiscussionOpen",       "view discussion thread at cursor")
 map("<leader>rb", "ReviewFileTarget",           "file before the review")
 map("<leader>rB", "vertical ReviewFileTarget",  "file before the review (vsplit)")
 
@@ -97,7 +95,11 @@ map("<leader>ra", "ReviewApprove", "approve")
 
 Split and tab variants use standard command modifiers: `:vertical`, `:horizontal`
 and `:tab` in front of `ReviewFileTarget`, and `:vertical` / `:horizontal` in front
-of `ReviewDiscussionOpen`.
+of `ReviewComment`.
+
+`<leader>rc` is also how you *read* a thread: it opens with a `> ` line ready for
+a reply. Press `<Esc>` then `q` if you only wanted to look; an empty `> ` line is
+never submitted.
 
 If you want only a single mapping: `:Review <Tab>` completes every subcommand.
 

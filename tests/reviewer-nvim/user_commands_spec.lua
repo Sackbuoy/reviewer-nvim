@@ -1,6 +1,6 @@
 local COMMANDS = {
   "ReviewSelect", "ReviewFileSelect", "ReviewDiscussionSelect", "ReviewDescription",
-  "ReviewDiscussionOpen", "ReviewFileTarget",
+  "ReviewFileTarget",
   "ReviewChangeSelect", "ReviewChangeNext", "ReviewChangePrev",
   "ReviewFileNext", "ReviewFilePrev", "ReviewDiscussionNext", "ReviewDiscussionPrev",
   "ReviewSubmit", "ReviewApprove",
@@ -30,10 +30,6 @@ describe("reviewer-nvim.user_commands", function ()
       assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDescription"])
     end)
 
-    it("registers ReviewDiscussionOpen", function ()
-      assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewDiscussionOpen"])
-    end)
-
     it("registers ReviewFileTarget", function ()
       assert.is_not_nil(vim.api.nvim_get_commands({})["ReviewFileTarget"])
     end)
@@ -41,7 +37,7 @@ describe("reviewer-nvim.user_commands", function ()
     it("no longer registers the old duplicate commands", function ()
       local cmds = vim.api.nvim_get_commands({})
       for _, n in ipairs({ "ReviewNext", "ReviewPrev",
-        "ReviewDiscussionOpenSplit", "ReviewDiscussionOpenVsplit",
+        "ReviewDiscussionOpen", "ReviewDiscussionOpenSplit", "ReviewDiscussionOpenVsplit",
         "ReviewFileTargetVsplit", "ReviewFileTargetSplit", "ReviewFileTargetTab" }) do
         assert.is_nil(cmds[n], n)
       end
@@ -115,6 +111,7 @@ describe("reviewer-nvim.user_commands", function ()
         open_discussion            = spy.new(function () end),
         open_discussion_split      = spy.new(function () end),
         open_discussion_vsplit     = spy.new(function () end),
+        comment                    = spy.new(function () end),
       }
       package.loaded["reviewer-nvim"] = mock
     end)
@@ -179,41 +176,16 @@ describe("reviewer-nvim.user_commands", function ()
       assert.spy(mock.open_target_file_vsplit).was_called()
     end)
 
-    it("ReviewDiscussionOpen without modifiers opens the popup", function ()
-      vim.cmd("ReviewDiscussionOpen")
-      assert.spy(mock.open_discussion).was_called()
-      assert.spy(mock.open_discussion_split).was_not_called()
-      assert.spy(mock.open_discussion_vsplit).was_not_called()
+    it("ReviewComment opens the popup without modifiers", function ()
+      vim.cmd("ReviewComment")
+      assert.spy(mock.comment).was_called_with(nil)
     end)
 
-    it("ReviewDiscussionOpen passes the current cursor line to open_discussion()", function ()
-      local bufnr = vim.api.nvim_create_buf(true, false)
-      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
-      vim.api.nvim_win_set_buf(0, bufnr)
-      vim.api.nvim_win_set_cursor(0, { 3, 0 })
-      vim.cmd("ReviewDiscussionOpen")
-      assert.spy(mock.open_discussion).was_called_with(3)
-      vim.api.nvim_buf_delete(bufnr, { force = true })
-    end)
-
-    it(":horizontal ReviewDiscussionOpen passes the current cursor line to open_discussion_split()", function ()
-      local bufnr = vim.api.nvim_create_buf(true, false)
-      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
-      vim.api.nvim_win_set_buf(0, bufnr)
-      vim.api.nvim_win_set_cursor(0, { 4, 0 })
-      vim.cmd("horizontal ReviewDiscussionOpen")
-      assert.spy(mock.open_discussion_split).was_called_with(4)
-      vim.api.nvim_buf_delete(bufnr, { force = true })
-    end)
-
-    it(":vertical ReviewDiscussionOpen passes the current cursor line to open_discussion_vsplit()", function ()
-      local bufnr = vim.api.nvim_create_buf(true, false)
-      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "a", "b", "c", "d", "e" })
-      vim.api.nvim_win_set_buf(0, bufnr)
-      vim.api.nvim_win_set_cursor(0, { 2, 0 })
-      vim.cmd("vertical ReviewDiscussionOpen")
-      assert.spy(mock.open_discussion_vsplit).was_called_with(2)
-      vim.api.nvim_buf_delete(bufnr, { force = true })
+    it(":vertical / :horizontal ReviewComment open a split", function ()
+      vim.cmd("vertical ReviewComment")
+      assert.spy(mock.comment).was_called_with("vsplit")
+      vim.cmd("horizontal ReviewComment")
+      assert.spy(mock.comment).was_called_with("split")
     end)
   end)
 

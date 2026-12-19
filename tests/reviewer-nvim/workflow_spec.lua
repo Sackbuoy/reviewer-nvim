@@ -411,6 +411,31 @@ describe("reviewer-nvim (workflow)", function ()
   end)
 
   describe("comment() / start_reply()", function ()
+    it("comment('vsplit') opens the thread in a split with a '> ' line ready", function ()
+      load({}, { files = files })
+      vim.cmd("edit " .. FILE_A)
+      local before = #vim.api.nvim_tabpage_list_wins(0)
+      M.comment("vsplit")
+      assert.are.equal(before + 1, #vim.api.nvim_tabpage_list_wins(0))
+      assert.are.equal("", vim.api.nvim_win_get_config(0).relative) -- not a float
+      local last = vim.api.nvim_buf_line_count(0)
+      assert.are.equal("> ", vim.api.nvim_buf_get_lines(0, last - 1, last, false)[1])
+      vim.cmd("stopinsert")
+    end)
+
+    it("submit() ignores an empty '> ' line instead of posting a blank comment", function ()
+      local r = load({}, { files = files, discussions = {} })
+      r.create_discussion = spy.new(function () return "id" end)
+      vim.cmd("edit " .. FILE_A)
+      M.comment()
+      vim.cmd("stopinsert")
+      M.submit()
+      assert.spy(r.create_discussion).was_not_called()
+      assert.stub(notify_stub).was_called_with(
+        "reviewer: nothing to submit (write your text on a line starting with '> ')",
+        vim.log.levels.WARN)
+    end)
+
     it("comment() opens a popup with a '> ' line ready for typing", function ()
       load({}, { files = files })
       vim.cmd("edit " .. FILE_A)
