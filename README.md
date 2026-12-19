@@ -266,3 +266,7 @@ The Lua code (`lua/reviewer-nvim/`) owns all the UI.
 - [ ] prebuilt native libraries for each platform, so Rust isn't needed to install
 - [ ] CI status indicator
 - [ ] multi-line comment support
+
+## License
+
+MIT, see [LICENSE](./LICENSE).
