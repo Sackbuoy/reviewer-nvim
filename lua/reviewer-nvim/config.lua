@@ -13,9 +13,7 @@ M.HL = {
 }
 
 M.defaults = {
-  enabled   = true,
   picker    = "native", -- "telescope" | "fzf-lua" | "native"
-  log_level = "info",
   debug     = false,
   remote    = "origin", -- git remote used to find the forge; $GIT_REMOTE overrides
 

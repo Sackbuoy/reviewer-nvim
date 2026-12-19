@@ -11,16 +11,13 @@ describe("reviewer-nvim.config", function ()
   end)
 
   describe("defaults", function ()
-    it("enabled is true by default", function ()
-      assert.is_true(config.defaults.enabled)
-    end)
-
     it("picker defaults to 'native'", function ()
       assert.are.equal("native", config.defaults.picker)
     end)
 
-    it("log_level defaults to 'info'", function ()
-      assert.are.equal("info", config.defaults.log_level)
+    it("has no options that nothing reads", function ()
+      assert.is_nil(config.defaults.enabled)
+      assert.is_nil(config.defaults.log_level)
     end)
 
     it("popup.max_width defaults to 80", function ()
@@ -55,10 +52,6 @@ describe("reviewer-nvim.config", function ()
       config.setup()
     end)
 
-    it("keeps enabled = true", function ()
-      assert.is_true(config.options.enabled)
-    end)
-
     it("keeps picker = 'native'", function ()
       assert.are.equal("native", config.options.picker)
     end)
@@ -74,14 +67,8 @@ describe("reviewer-nvim.config", function ()
       assert.are.equal("telescope", config.options.picker)
     end)
 
-    it("overrides log_level", function ()
-      config.setup({ log_level = "debug" })
-      assert.are.equal("debug", config.options.log_level)
-    end)
-
-    it("overrides enabled", function ()
-      config.setup({ enabled = false })
-      assert.is_false(config.options.enabled)
+    it("ignores unknown keys (old configs keep working)", function ()
+      assert.has_no.errors(function () config.setup({ enabled = true, log_level = "debug" }) end)
     end)
 
     it("does not clobber defaults table itself", function ()
