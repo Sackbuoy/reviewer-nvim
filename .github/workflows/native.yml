@@ -72,7 +72,7 @@ jobs:
             build: cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.17
             out: target/x86_64-unknown-linux-gnu/release/libreviewer_native.so
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
             build: cargo build --release --target aarch64-apple-darwin
             out: target/aarch64-apple-darwin/release/libreviewer_native.dylib
     runs-on: ${{ matrix.os }}
@@ -106,7 +106,7 @@ jobs:
 
   prune:
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure'
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Delete binaries for all but the newest keys
@@ -124,7 +124,7 @@ jobs:
 
   tag-release:
     needs: [plan, build]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.plan.result == 'success' && needs.build.result != 'failure'
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Attach this commit's binaries to the tag's release
