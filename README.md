@@ -1,4 +1,5 @@
 # reviewer-nvim
+this is a change
 
 Review GitHub pull requests and GitLab merge requests without leaving Neovim.
 
@@ -9,7 +10,7 @@ lines with discussions and the base version of any file one command away. Your
 LSP, search and jump-to-definition all keep working, and every file you visit,
 however you got there, is decorated.
 
-## Features
+## Features FEATURES YAY
 
 - Pick an open PR/MR (telescope, fzf-lua or `vim.ui.select`). Its branch is
   checked out and an overview buffer shows the description, approval status
@@ -37,7 +38,6 @@ however you got there, is decorated.
 
 The forge is detected from your git remote's URL (`github` or `gitlab` in it).
 All API calls go through `gh` / `glab`, so they use the accounts and hosts
-you've already set up there. Self-hosted GitLab works as long as `gitlab`
 appears in the remote URL.
 
 ## Installation
