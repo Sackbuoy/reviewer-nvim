@@ -2,6 +2,8 @@ local M = {}
 
 M.OVERVIEW_BUFFER = "reviewer://overview"
 
+local NS = vim.api.nvim_create_namespace("reviewer_nvim_overview")
+
 local SEP        = string.rep("\u{2500}", 60)  -- ─── comment separators
 local HEADER_SEP = string.rep("\u{2550}", 60)  -- ═══ header / body divider
 
@@ -119,7 +121,13 @@ function M.open(review, comments)
   vim.bo[buf].modifiable = true
 
   for _, hl in ipairs(hl_specs) do
-    vim.api.nvim_buf_add_highlight(buf, -1, hl.group, hl.line, hl.col_start, hl.col_end)
+    if hl.col_end == -1 then
+      vim.api.nvim_buf_set_extmark(buf, NS, hl.line, hl.col_start,
+        { end_row = hl.line + 1, end_col = 0, hl_group = hl.group, strict = false })
+    else
+      vim.api.nvim_buf_set_extmark(buf, NS, hl.line, hl.col_start,
+        { end_col = hl.col_end, hl_group = hl.group })
+    end
   end
 
   vim.api.nvim_win_set_buf(0, buf)

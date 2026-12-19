@@ -4,6 +4,14 @@ local NS  = vim.api.nvim_create_namespace("reviewer_nvim_diff")
 local HL  = require("reviewer-nvim.config").HL
 local config = require("reviewer-nvim.config")
 
+-- Highlight a whole line (0-indexed row) up to the end of its text: the same
+-- extmark nvim_buf_add_highlight(..., row, 0, -1) made before it was deprecated.
+local function line_hl(bufnr, row, group)
+  vim.api.nvim_buf_set_extmark(bufnr, NS, row, 0, {
+    end_row = row + 1, end_col = 0, hl_group = group, strict = false,
+  })
+end
+
 -- Apply diff highlights and deletion indicators to a buffer.
 --
 -- diff: table returned by review:fetch_file_diff(path)
@@ -16,7 +24,7 @@ function M.apply(bufnr, diff)
   local ind = config.options.indicators
 
   for _, line in ipairs(diff.added_lines) do
-    vim.api.nvim_buf_add_highlight(bufnr, NS, HL.addition, line - 1, 0, -1)
+    line_hl(bufnr, line - 1, HL.addition)
   end
 
   for _, line in ipairs(diff.deleted_at) do
@@ -51,7 +59,7 @@ function M.apply_target(bufnr, diff)
   vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
 
   for _, line in ipairs(diff.deleted_lines) do
-    vim.api.nvim_buf_add_highlight(bufnr, NS, HL.deletion, line - 1, 0, -1)
+    line_hl(bufnr, line - 1, HL.deletion)
   end
 
   for _, change in ipairs(diff.old_changed_ranges) do

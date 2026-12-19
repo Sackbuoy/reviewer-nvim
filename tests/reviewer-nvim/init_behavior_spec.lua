@@ -702,9 +702,9 @@ describe("reviewer-nvim (behaviour)", function ()
 
   -- -----------------------------------------------------------------------
   -- Navigation behaviour
-  -- nav_file / nav_discussion formula:
-  --   index = ((current - 1 + delta) % count) + 1
-  -- Starting nav cursor = 0, so first next opens index 1.
+  -- nav_file / nav_discussion: start at 0 (nothing opened), so next opens
+  -- the first item and prev the last; they stop at either end (no wrapping)
+  -- and say so.
   -- -----------------------------------------------------------------------
 
   describe("navigation behaviour", function ()
@@ -742,20 +742,29 @@ describe("reviewer-nvim (behaviour)", function ()
       assert.are.equal(files[2], last)
     end)
 
-    it("next_file() wraps from the last file back to the first", function ()
+    it("next_file() stops at the last file and says so", function ()
+      local n = stub(vim, "notify")
       M.next_file()  -- 1
       M.next_file()  -- 2
       M.next_file()  -- 3
-      M.next_file()  -- wraps → 1
-      local last = M.open_review_file.calls[4].refs[2]
-      assert.are.equal(files[1], last)
+      M.next_file()  -- stays
+      n:revert()
+      assert.spy(M.open_review_file).was_called(3)
+      assert.stub(n).was_called_with("reviewer: that was the last file (3 of 3)", vim.log.levels.INFO)
     end)
 
-    it("prev_file() wraps from the start to the last file", function ()
-      M.next_file()  -- cursor is now 1
-      M.prev_file()  -- ((1-1-1) % 3) + 1 = (-1 % 3) + 1 = 2+1 = 3 → files[3]
-      local last = M.open_review_file.calls[2].refs[2]
-      assert.are.equal(files[3], last)
+    it("prev_file() stops at the first file and says so", function ()
+      local n = stub(vim, "notify")
+      M.next_file()  -- 1
+      M.prev_file()  -- stays
+      n:revert()
+      assert.spy(M.open_review_file).was_called(1)
+      assert.stub(n).was_called_with("reviewer: that was the first file (1 of 3)", vim.log.levels.INFO)
+    end)
+
+    it("prev_file() before opening anything goes to the last file", function ()
+      M.prev_file()
+      assert.spy(M.open_review_file).was_called_with(review, files[3])
     end)
 
     it("prev_file() steps backward through the list", function ()
@@ -780,26 +789,25 @@ describe("reviewer-nvim (behaviour)", function ()
       assert.are.equal(discussions[2], last)
     end)
 
-    it("next_discussion() wraps from the last discussion back to the first", function ()
+    it("next_discussion() stops at the last discussion and says so", function ()
+      local n = stub(vim, "notify")
       M.next_discussion()  -- 1
       M.next_discussion()  -- 2
       M.next_discussion()  -- 3
-      M.next_discussion()  -- wraps → 1
-      local last = M.open_review_discussion.calls[4].refs[2]
-      assert.are.equal(discussions[1], last)
+      M.next_discussion()  -- stays
+      n:revert()
+      assert.spy(M.open_review_discussion).was_called(3)
+      assert.stub(n).was_called_with("reviewer: that was the last discussion (3 of 3)", vim.log.levels.INFO)
     end)
 
-    it("prev_discussion() wraps from the start to the last discussion", function ()
-      M.next_discussion()  -- cursor is now 1
-      M.prev_discussion()  -- wraps to 3
-      local last = M.open_review_discussion.calls[2].refs[2]
-      assert.are.equal(discussions[3], last)
+    it("prev_discussion() before opening anything goes to the last discussion", function ()
+      M.prev_discussion()
+      assert.spy(M.open_review_discussion).was_called_with(review, discussions[3])
     end)
   end)
 
   -- -----------------------------------------------------------------------
   -- select_review_file() / select_review_discussion() — no-review guard
-  -- These print() rather than vim.notify() so we verify pickers is NOT called.
   -- -----------------------------------------------------------------------
 
   describe("select_review_file() / select_review_discussion() guards", function ()

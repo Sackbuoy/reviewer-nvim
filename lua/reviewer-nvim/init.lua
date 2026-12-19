@@ -486,6 +486,21 @@ function M.load_review(review)
   setup_autocmds()
 end
 
+-- Next position in a list of `n` items from `cur` (0 = nothing opened yet:
+-- next starts at the first, prev at the last). nil past either end, so
+-- navigation stops there instead of wrapping around.
+local function step(cur, delta, n)
+  if cur == 0 then return delta > 0 and 1 or n end
+  local target = cur + delta
+  if target < 1 or target > n then return nil end
+  return target
+end
+
+local function nav_end_message(what, delta, n)
+  vim.notify(string.format("reviewer: that was the %s %s (%d of %d)",
+    delta > 0 and "last" or "first", what, delta > 0 and n or 1, n), vim.log.levels.INFO)
+end
+
 local function nav_file(delta)
   local r = s.get_review()
   if not r then
@@ -497,7 +512,9 @@ local function nav_file(delta)
     vim.notify("reviewer: no files in review", vim.log.levels.WARN)
     return
   end
-  nav.file = ((nav.file - 1 + delta) % #files) + 1
+  local target = step(nav.file, delta, #files)
+  if not target then return nav_end_message("file", delta, #files) end
+  nav.file = target
   M.open_review_file(r, files[nav.file])
 end
 
@@ -512,7 +529,9 @@ local function nav_discussion(delta)
     vim.notify("reviewer: no discussions in review", vim.log.levels.WARN)
     return
   end
-  nav.discussion = ((nav.discussion - 1 + delta) % #discussions) + 1
+  local target = step(nav.discussion, delta, #discussions)
+  if not target then return nav_end_message("discussion", delta, #discussions) end
+  nav.discussion = target
   M.open_review_discussion(r, discussions[nav.discussion])
 end
 
