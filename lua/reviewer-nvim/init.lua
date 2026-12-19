@@ -467,6 +467,23 @@ function M.close_review()
   vim.notify(msg, vim.log.levels.INFO)
 end
 
+-- Restore the review's saved viewed files (persist_viewed), or start empty.
+function M._restore_viewed(review)
+  local key = config.options.persist_viewed and review.get_url and review:get_url()
+  if not key or key == "" then
+    viewed.reset()
+    return
+  end
+  local head = review.head_sha or ""
+  viewed.load(key, head, function (old)
+    local res = vim.system({ "git", "diff", "--name-only", old, head }, { text = true }):wait()
+    if res.code ~= 0 then return nil end
+    local set = {}
+    for path in (res.stdout or ""):gmatch("[^\n]+") do set[path] = true end
+    return set
+  end)
+end
+
 function M.load_review(review)
   helpers.progress(string.format("loading #%s %s…", tostring(review.review_id or "?"), review.title or ""))
   -- Best-effort: make sure the diff base reflects the current target branch.
@@ -481,7 +498,7 @@ function M.load_review(review)
   s.set(review, review:get_comments(), review:get_discussions(), review:get_changed_files())
   nav.file = 0
   nav.discussion = 0
-  viewed.reset()
+  M._restore_viewed(review)
   viewed_marker.clear_all()
   setup_autocmds()
 end

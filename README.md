@@ -104,7 +104,7 @@ standalone command.
 | `changes` | `:ReviewChangeSelect` | pick an individual change (hunk) across all files |
 | `discussions` | `:ReviewDiscussionSelect` | pick a discussion |
 | `next` / `prev` | `:ReviewChangeNext` / `:ReviewChangePrev` | next/previous change in the current file; at the last/first one it says so (`cross_file_navigation = true` continues into the next/previous file) |
-| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed |
+| `viewed` | `:ReviewFileViewed` | toggle the current file as viewed; remembered across restarts, and reset if the file changes afterwards |
 | `unviewed` | `:ReviewFileNextUnviewed` | jump to the next file not viewed yet |
 | `comment` | `:ReviewComment` | open the discussion on this line (or start one), ready to type; `<Esc>` then `q` if you only wanted to read it |
 | `base` | `:ReviewFileTarget` | open this file as it was before the review |
@@ -164,6 +164,7 @@ require("reviewer-nvim").setup({
   auto_show_discussion = false, -- open the popup when jumping to a discussion
   cross_file_navigation = false, -- :ReviewChangeNext/Prev continue into the next/previous file
   mark_viewed_on_open = false,   -- opening a file through the plugin marks it viewed
+  persist_viewed = true,         -- remember viewed files across restarts (reset when a file changes)
   viewed_indicator = "winbar",   -- "winbar" | "eol" (end of line 1) | false
 
   keymaps = nil,             -- see Keymaps

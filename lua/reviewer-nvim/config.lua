@@ -29,6 +29,7 @@ M.defaults = {
   cross_file_navigation = false,
 
   mark_viewed_on_open  = false,   -- true: opening a file through the plugin marks it viewed
+  persist_viewed       = true,    -- remember viewed files per review across restarts
   -- Where to show whether the current file is viewed:
   --   "winbar" — pinned bar at the top of the window, always visible
   --   "eol"    — virtual text at the end of the file's first line
