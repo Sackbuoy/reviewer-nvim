@@ -1,7 +1,7 @@
 -- Tests for lua/reviewer-nvim/ui/popup.lua
 --
--- Pure Lua — no vim API calls anywhere in this module, so these tests do
--- not rely on any nlua / Neovim behaviour.
+-- Widths are display columns (vim.fn.strdisplaywidth), so these run inside
+-- Neovim like the rest of the suite.
 
 describe("reviewer-nvim.ui.popup", function ()
   local popup
@@ -183,13 +183,24 @@ describe("reviewer-nvim.ui.popup", function ()
       assert.are.same({ "" }, result)
     end)
 
-    it("handles multi-byte UTF-8 characters (length measured in bytes)", function ()
-      -- "é" is 2 bytes in UTF-8; width = 2 splits on byte boundaries
-      local result = popup.wrap_line("eé", 2)
-      -- "e" is 1 byte, "é" is 2 bytes — total 3 bytes
-      -- first chunk: bytes 1-2 = "eé"[1..2] which is "e" + first byte of "é"
-      -- This documents the current behaviour: wrapping is byte-based, not codepoint-based
-      assert.are.equal(2, #result)
+    it("never splits a multi-byte character", function ()
+      local result = popup.wrap_line("ééééééééé", 5)
+      assert.same({ "ééééé", "éééé" }, result)
+      for _, l in ipairs(result) do assert.is_not_nil(vim.str_utfindex(l)) end
+    end)
+
+    it("measures in display columns: wide characters count double", function ()
+      -- each CJK character is 2 columns wide
+      assert.same({ "日本", "語で" }, popup.wrap_line("日本語で", 4))
+    end)
+
+    it("breaks at spaces instead of mid-word", function ()
+      assert.same({ "looks good", "to me" }, popup.wrap_line("looks good to me", 10))
+    end)
+
+    it("keeps emoji and accents intact when wrapping a sentence", function ()
+      local result = popup.wrap_line("Looks good 👍 naïve café résumé", 12)
+      assert.same({ "Looks good", "👍 naïve", "café résumé" }, result)
     end)
   end)
 
@@ -263,7 +274,7 @@ describe("reviewer-nvim.ui.popup", function ()
         cfg({ max_width = 10, wrap = true })
       )
       for _, l in ipairs(display) do
-        assert.truthy(#l <= width)
+        assert.truthy(vim.fn.strdisplaywidth(l) <= width)
       end
     end)
 

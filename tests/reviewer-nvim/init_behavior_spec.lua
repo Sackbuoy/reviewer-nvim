@@ -346,6 +346,33 @@ describe("reviewer-nvim (behaviour)", function ()
       assert.spy(reviewer.set_reviews).was_called(2)
     end)
 
+    it("shows a progress message before fetching, and clears it after", function ()
+      local events = {}
+      local orig = helpers.progress
+      helpers.progress = function (m) table.insert(events, m or "<clear>") end
+      reviewer.set_reviews = function () table.insert(events, "<fetch>") end
+      reviewer.reviews = { review_with() }
+      M.select_review()
+      helpers.progress = orig
+      assert.same({ "fetching open reviews…", "<fetch>", "<clear>" }, events)
+    end)
+
+    it("clears the progress message even when loading fails", function ()
+      local events = {}
+      local orig = helpers.progress
+      helpers.progress = function (m) table.insert(events, m or "<clear>") end
+      package.loaded["reviewer-nvim"] = nil
+      local fresh = require("reviewer-nvim")
+      local r = make_review()
+      r.review_id = 3
+      r.set_comments = function () error("runtime error: `gh api` failed: 502") end
+      local ok = pcall(fresh.load_review, r)
+      helpers.progress = orig
+      assert.is_false(ok)
+      assert.truthy(events[1]:find("loading #3", 1, true))
+      assert.are.equal("<clear>", events[#events])
+    end)
+
     it("says so when there are no open reviews instead of showing an empty picker", function ()
       M.select_review()
       assert.is_nil(picked)

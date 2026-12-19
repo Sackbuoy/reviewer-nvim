@@ -396,9 +396,9 @@ end
 -- the error and returns false.
 function M.checkout_review(review)
   if helpers.current_branch() == review.source_branch then return true end
-  vim.notify(string.format("reviewer: checking out %s for #%s…", review.source_branch, tostring(review.review_id)))
-  vim.cmd("redraw")
+  helpers.progress(string.format("checking out %s for #%s…", review.source_branch, tostring(review.review_id)))
   local ok, err = pcall(function() review:checkout() end)
+  helpers.progress(nil)
   if not ok then
     vim.notify(string.format(
       "reviewer: could not check out %s, so review #%s was not loaded:\n%s",
@@ -410,11 +410,16 @@ function M.checkout_review(review)
 end
 
 function M.load_review(review)
+  helpers.progress(string.format("loading #%s %s…", tostring(review.review_id or "?"), review.title or ""))
   -- Best-effort: make sure the diff base reflects the current target branch.
   if review.refresh_base then pcall(function() review:refresh_base() end) end
-  review:set_comments()
-  review:set_discussions()
-  review:set_changed_files()
+  local ok, err = pcall(function()
+    review:set_comments()
+    review:set_discussions()
+    review:set_changed_files()
+  end)
+  helpers.progress(nil)
+  if not ok then error(err, 0) end
   s.set(review, review:get_comments(), review:get_discussions(), review:get_changed_files())
   nav.file = 0
   nav.discussion = 0
@@ -794,7 +799,10 @@ end
 
 -- Open configured picker to select a review
 function M.select_review()
-  local reviews = M.list_reviews()
+  helpers.progress("fetching open reviews…")
+  local ok, reviews = pcall(M.list_reviews)
+  helpers.progress(nil)
+  if not ok then error(reviews, 0) end
   if #reviews == 0 then
     vim.notify("reviewer: no open reviews for this repository", vim.log.levels.INFO)
     return

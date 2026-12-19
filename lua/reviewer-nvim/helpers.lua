@@ -28,6 +28,13 @@ function M.guard(fn)
   end
 end
 
+-- Show a transient status message right away (before a blocking call), so
+-- Neovim doesn't look frozen. Not kept in :messages. progress(nil) clears it.
+function M.progress(msg)
+  vim.api.nvim_echo({ { msg and ("reviewer: " .. msg) or "" } }, false, {})
+  vim.cmd("redraw")
+end
+
 -- Name of the currently checked-out branch, or nil (detached HEAD, not a repo).
 function M.current_branch()
   local out = vim.fn.systemlist({ "git", "rev-parse", "--abbrev-ref", "HEAD" })
