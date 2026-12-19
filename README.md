@@ -29,7 +29,8 @@ however you got there, is decorated.
 
 - Neovim 0.10 or newer (developed and tested on 0.12)
 - Linux or macOS
-- [Rust](https://rustup.rs) (`cargo`), to build the native part of the plugin
+- `curl` or `wget`, to download the prebuilt native library on Linux x86_64
+  and macOS arm64. Anywhere else, [Rust](https://rustup.rs) (`cargo`) to build it
 - `git`
 - For GitHub: [gh](https://cli.github.com/) 2.0 or newer, logged in (`gh auth login`)
 - For GitLab: [glab](https://gitlab.com/gitlab-org/cli) 1.25 or newer, logged in (`glab auth login`)
@@ -41,9 +42,11 @@ appears in the remote URL.
 
 ## Installation
 
-The plugin includes a small Rust library. `build.sh` compiles it and installs
-it as `lua/libreviewer_native.so`; plugin managers run it after install and
-update.
+The plugin includes a small native library (written in Rust). `build.sh`
+installs it, and plugin managers run it after install and update: on Linux
+x86_64 and macOS arm64 it downloads the library CI built from the exact
+version you installed (checksum-verified); anywhere else, or for versions too
+old to still have a prebuilt library, it builds it with `cargo`.
 
 [lazy.nvim](https://github.com/folke/lazy.nvim):
 
@@ -220,7 +223,8 @@ Start with `:checkhealth reviewer-nvim`: it checks the native library, your
 picker, the repository's remote and whether `gh` / `glab` is logged in.
 
 - **"the native library isn't built"**: run `./build.sh` in the plugin's
-  directory and look at its output, then restart Neovim.
+  directory and look at its output, then restart Neovim. If the download keeps
+  failing, `REVIEWER_NVIM_BUILD_FROM_SOURCE=1 ./build.sh` builds it with cargo.
 - **`no git remote 'origin' here`**: start Neovim inside the repository, or set
   `remote = "upstream"` (or whatever your forge remote is called).
 - **`` `gh pr list` failed: ... ``**: the message after "failed:" comes from
@@ -258,12 +262,23 @@ The Rust code (`src/`) wraps `gh`, `glab` and `git` and exposes reviews,
 files, diffs and discussions to Lua through [mlua](https://github.com/mlua-rs/mlua).
 The Lua code (`lua/reviewer-nvim/`) owns all the UI.
 
+### Prebuilt libraries
+
+[`.github/workflows/native.yml`](./.github/workflows/native.yml) builds the
+library for Linux x86_64 (against glibc 2.17, so it loads on old distros) and
+macOS arm64 whenever the Rust sources change on `main`, and uploads it to the
+rolling [`native`](../../releases/tag/native) release. Each binary is named by
+a hash of the Rust sources ([`scripts/native-key.sh`](./scripts/native-key.sh)),
+so commits that only touch Lua or docs reuse the previous binary, and
+`build.sh` can work out which file matches a checkout without any network
+lookups. Binaries for the newest 40 versions are kept. Pushing a `v*` tag also
+attaches that version's binaries to the tag's release.
+
 ## Roadmap
 
 - [ ] edit/delete comments
 - [ ] indicate status of review somewhere
 - [ ] file/discussion/change preview in pickers
-- [ ] prebuilt native libraries for each platform, so Rust isn't needed to install
 - [ ] CI status indicator
 - [ ] multi-line comment support
 

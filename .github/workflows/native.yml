@@ -1,0 +1,138 @@
+# Builds the native library for each change to the Rust sources and uploads
+# it to the rolling "native" release, where build.sh downloads it at install
+# time. Binaries are named by a hash of the Rust sources
+# (scripts/native-key.sh), so commits that only change Lua or docs reuse the
+# existing binary and nothing is rebuilt.
+#
+#   reviewer_native-<key>-<target>.so          the library
+#   reviewer_native-<key>-<target>.so.sha256   its checksum
+#
+# Pushing a v* tag also attaches that commit's binaries to the tag's release.
+name: native
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  ROLLING_TAG: native
+  # How many distinct Rust-source versions to keep binaries for. Older ones
+  # are pruned; build.sh falls back to cargo for checkouts that old.
+  KEEP_KEYS: "40"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "key=$(sh scripts/native-key.sh)" >> "$GITHUB_OUTPUT"
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          if ! gh release view "$ROLLING_TAG" >/dev/null 2>&1; then
+            gh release create "$ROLLING_TAG" --prerelease --target "$GITHUB_SHA" \
+              --title "Native libraries (rolling)" \
+              --notes "Prebuilt native libraries that build.sh downloads, named by a hash of the Rust sources. Not a release; use the plugin from git."
+          fi
+          names=$(gh release view "$ROLLING_TAG" --json assets -q '.assets[].name')
+          if echo "$names" | grep -q "^reviewer_native-$KEY-x86_64-unknown-linux-gnu.so$" &&
+             echo "$names" | grep -q "^reviewer_native-$KEY-aarch64-apple-darwin.so$"; then
+            echo "Binaries for $KEY already exist; nothing to build."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            # glibc 2.17 baseline so the library also loads on old distros.
+            build: cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.17
+            out: target/x86_64-unknown-linux-gnu/release/libreviewer_native.so
+          - target: aarch64-apple-darwin
+            os: macos-14
+            build: cargo build --release --target aarch64-apple-darwin
+            out: target/aarch64-apple-darwin/release/libreviewer_native.dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: pip install ziglang
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - run: ${{ matrix.build }}
+      - name: Check that Neovim can load it
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq neovim >/dev/null
+          mkdir -p /tmp/rt/lua && cp "${{ matrix.out }}" /tmp/rt/lua/libreviewer_native.so
+          nvim --headless -u NONE --cmd "set rtp^=/tmp/rt" \
+            -c 'lua assert(type(require("libreviewer_native").new_reviewer) == "function")' -c q
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: reviewer_native-${{ needs.plan.outputs.key }}-${{ matrix.target }}.so
+        run: |
+          cp "${{ matrix.out }}" "$NAME"
+          if command -v sha256sum >/dev/null; then sha256sum "$NAME" > "$NAME.sha256"; else shasum -a 256 "$NAME" > "$NAME.sha256"; fi
+          gh release upload "$ROLLING_TAG" "$NAME" "$NAME.sha256" --clobber
+
+  prune:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete binaries for all but the newest keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/tags/$ROLLING_TAG" -q '.assets[] | [.id, .name, .created_at] | @tsv' > assets.tsv
+          # newest first; key = second dash-separated field of the name
+          old_keys=$(sort -t$'\t' -k3 -r assets.tsv | awk -F'\t' '{split($2, p, "-"); print p[2]}' | awk '!seen[$0]++' | tail -n +$((KEEP_KEYS + 1)))
+          for key in $old_keys; do
+            awk -F'\t' -v k="$key" '{split($2, p, "-"); if (p[2] == k) print $1}' assets.tsv | while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+            done
+          done
+
+  tag-release:
+    needs: [plan, build]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.plan.result == 'success' && needs.build.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach this commit's binaries to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.plan.outputs.key }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release download "$ROLLING_TAG" --pattern "reviewer_native-$KEY-*"
+          gh release upload "$GITHUB_REF_NAME" reviewer_native-"$KEY"-* --clobber
